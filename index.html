@@ -1,0 +1,1671 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#820AD1" />
+  <meta name="description" content="Banco Vorcaro: simulação educacional de conta digital, Pix, câmbio e metas. Nenhum valor é real." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Vorcaro" />
+  <meta name="application-name" content="Banco Vorcaro" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>Banco Vorcaro — Simulação de Banco Digital</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./assets/icons/apple-touch-icon.png" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/splash-1170x2532.png" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/splash-1179x2556.png" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="apple-touch-startup-image" href="./assets/splash/splash-1290x2796.png" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3) and (orientation: portrait)" />
+  <link rel="stylesheet" href="/css/style.css" />
+  <script type="module" src="/js/app.js"></script>
+</head>
+<body class="app-body" data-theme="nubank" data-mode="light">
+<!-- Barra Superior: Seletor de Estilo Visual do Banco Vorcaro -->
+  <header id="desktop-theme-bar" class="w-full max-w-md sm:mb-4 bg-slate-800/90 backdrop-blur-md text-white px-4 py-2.5 sm:rounded-2xl border-b sm:border border-slate-700/80 flex items-center justify-between gap-2 z-30 shadow-lg">
+    <div class="flex items-center gap-2">
+      <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+      <span class="text-xs font-semibold text-slate-200 tracking-wide">Banco Vorcaro:</span>
+    </div>
+
+    <div class="flex items-center gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-slate-700/60">
+      <button onclick="setTheme('nubank')" id="btn-theme-nubank"
+        class="theme-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 bg-[#820AD1] text-white shadow-sm">
+        <span class="w-2 h-2 rounded-full bg-white"></span>
+        Nubank
+      </button>
+      <button onclick="setTheme('inter')" id="btn-theme-inter"
+        class="theme-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-300 hover:text-white">
+        <span class="w-2 h-2 rounded-full bg-[#FF7A00]"></span>
+        Inter
+      </button>
+      <button onclick="setTheme('itau')" id="btn-theme-itau"
+        class="theme-btn px-3 py-1.5 rounded-lg text-xs font-semibold transition-all flex items-center gap-1.5 text-slate-300 hover:text-white">
+        <span class="w-2 h-2 rounded-full bg-[#EC7000]"></span>
+        Itaú
+      </button>
+    </div>
+  </header>
+
+  <!-- Moldura do Smartphone Responsiva -->
+  <main id="app-shell" class="relative w-full max-w-[410px] h-[calc(100vh-52px)] sm:h-[780px] bg-app theme-transition sm:rounded-[42px] sm:border-[8px] sm:border-slate-800 shadow-2xl overflow-hidden flex flex-col">
+
+    <!-- Status Bar Superior (Desktop) -->
+    <div class="hidden sm:flex w-full bg-primary theme-transition pt-2.5 pb-1 px-6 justify-between items-center text-white/90 text-[11px] font-semibold z-20">
+      <span>Banco Vorcaro</span>
+      <div class="w-24 h-5 bg-slate-950 rounded-full"></div>
+      <div class="flex items-center gap-1.5">
+        <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+        <i data-lucide="battery-full" class="w-4 h-4"></i>
+      </div>
+    </div>
+
+    <!-- Toast de Feedback / Notificação Interna -->
+    <div id="toast-message" role="status" aria-live="polite" class="hidden absolute top-14 left-4 right-4 z-50 bg-slate-900 text-white px-4 py-3 rounded-2xl shadow-xl border border-slate-700 flex items-center gap-3 text-sm font-medium transition-all">
+      <div id="toast-icon-wrapper" class="w-7 h-7 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+        <i id="toast-icon" data-lucide="check" class="w-4 h-4"></i>
+      </div>
+      <span id="toast-text">Operação realizada!</span>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- TELA 0: LOGIN & CADASTRO — BANCO VORCARO   -->
+    <!-- ========================================== -->
+    <section id="screen-login" class="flex-1 overflow-y-auto no-scrollbar bg-app theme-transition flex flex-col justify-between p-6 z-30">
+      <div>
+        <!-- Cabeçalho da Marca Banco Vorcaro no Login -->
+        <div class="mt-1 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <div class="w-11 h-11 rounded-2xl bg-primary theme-transition text-white flex items-center justify-center shadow-md font-display font-extrabold text-base tracking-tighter">
+              BV
+            </div>
+            <div>
+              <span class="block text-sm font-display font-extrabold text-slate-900 leading-tight">Banco Vorcaro</span>
+              <span class="block text-[10px] font-semibold text-slate-400">Digital • Câmbio • Metas</span>
+            </div>
+          </div>
+          <span id="login-bank-tag" class="text-[11px] font-bold px-3 py-1 rounded-full bg-primary-light text-primary">
+            Vorcaro • Nu
+          </span>
+        </div>
+
+        <div class="mt-5">
+          <h1 id="auth-heading" class="text-2xl font-display font-extrabold text-slate-900 tracking-tight">
+            Bem-vindo ao Banco Vorcaro
+          </h1>
+          <p id="auth-subheading" class="text-xs text-slate-500 mt-1">
+            Acesse sua conta digital ou abra uma nova conta gratuita.
+          </p>
+
+          <p class="mt-2 text-[11px] leading-snug text-slate-500 bg-slate-100/80 border border-slate-200 rounded-xl px-3 py-2">
+            <strong class="text-slate-600">Simulação educacional:</strong>
+            saldo, transações e produtos são fictícios. Não movimente dinheiro real.
+          </p>
+        </div>
+
+        <!-- Abas: Entrar / Criar conta -->
+        <div class="mt-4 bg-card theme-transition p-1 rounded-2xl grid grid-cols-2 gap-1 shadow-2xs">
+          <button type="button" id="tab-auth-login" onclick="switchAuthTab('login')"
+            class="py-2 rounded-xl text-xs font-bold transition bg-primary text-white shadow-xs">
+            Entrar
+          </button>
+          <button type="button" id="tab-auth-register" onclick="switchAuthTab('register')"
+            class="py-2 rounded-xl text-xs font-bold transition text-slate-600 hover:bg-slate-100">
+            Criar conta
+          </button>
+        </div>
+
+        <!-- Seletor de Estilo Visual -->
+        <div class="mt-4">
+          <label class="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+            Tema da sua conta Vorcaro
+          </label>
+          <div class="grid grid-cols-3 gap-2">
+            <button type="button" onclick="setTheme('nubank')"
+              class="p-2 rounded-xl border border-slate-200 bg-white hover:border-[#820AD1] flex items-center justify-center gap-1.5 transition shadow-2xs">
+              <span class="w-3 h-3 rounded-full bg-[#820AD1]"></span>
+              <span class="text-xs font-bold text-slate-700">Nubank</span>
+            </button>
+            <button type="button" onclick="setTheme('inter')"
+              class="p-2 rounded-xl border border-slate-200 bg-white hover:border-[#FF7A00] flex items-center justify-center gap-1.5 transition shadow-2xs">
+              <span class="w-3 h-3 rounded-full bg-[#FF7A00]"></span>
+              <span class="text-xs font-bold text-slate-700">Inter</span>
+            </button>
+            <button type="button" onclick="setTheme('itau')"
+              class="p-2 rounded-xl border border-slate-200 bg-white hover:border-[#003399] flex items-center justify-center gap-1.5 transition shadow-2xs">
+              <span class="w-3 h-3 rounded-full bg-[#003399]"></span>
+              <span class="text-xs font-bold text-slate-700">Itaú</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Caixa de Alerta de Autenticação -->
+        <div id="auth-feedback-box" class="hidden mt-4 p-3 rounded-2xl border text-xs space-y-2">
+          <div class="flex items-start gap-2">
+            <i id="auth-feedback-icon" data-lucide="alert-triangle" class="w-4 h-4 shrink-0 mt-0.5"></i>
+            <p id="auth-feedback-msg" class="font-semibold leading-snug"></p>
+          </div>
+          <button type="button" id="auth-feedback-action" class="hidden w-full py-1.5 px-3 rounded-xl font-bold text-xs transition">
+          </button>
+        </div>
+
+        <!-- FORMULÁRIO 1: ENTRAR -->
+        <form id="login-form" onsubmit="handleLogin(event)" class="mt-4 space-y-3">
+          <div>
+            <label for="login-email" class="block text-xs font-semibold text-slate-600 mb-1">E-mail cadastrado</label>
+            <div class="relative">
+              <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="email" id="login-email" required placeholder="seuemail@exemplo.com"
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-800 focus:outline-none focus:border-primary" />
+            </div>
+          </div>
+
+          <div>
+            <label for="login-password" class="block text-xs font-semibold text-slate-600 mb-1">Senha</label>
+            <div class="relative">
+              <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="password" id="login-password" required placeholder="Digite sua senha"
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-800 focus:outline-none focus:border-primary" />
+            </div>
+          </div>
+
+          <button type="submit"
+            class="w-full py-3.5 mt-1 rounded-2xl bg-primary theme-transition hover:opacity-95 active:scale-[0.99] transition text-white font-bold text-sm shadow-md flex items-center justify-center gap-2">
+            <span>Entrar no Banco Vorcaro</span>
+            <i data-lucide="arrow-right" class="w-4 h-4"></i>
+          </button>
+        </form>
+
+        <!-- FORMULÁRIO 2: CRIAR CONTA -->
+        <form id="register-form" onsubmit="handleRegister(event)" class="hidden mt-4 space-y-3">
+          <div>
+            <label for="register-name" class="block text-xs font-semibold text-slate-600 mb-1">Nome completo</label>
+            <div class="relative">
+              <i data-lucide="user" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="text" id="register-name" required minlength="3" placeholder="Ex: Maria Oliveira"
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-800 focus:outline-none focus:border-primary" />
+            </div>
+          </div>
+
+          <div>
+            <label for="register-email" class="block text-xs font-semibold text-slate-600 mb-1">E-mail</label>
+            <div class="relative">
+              <i data-lucide="mail" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="email" id="register-email" oninput="checkEmailAvailability()" required placeholder="seuemail@exemplo.com"
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-800 focus:outline-none focus:border-primary" />
+            </div>
+            <!-- Indicador em tempo real de disponibilidade de e-mail -->
+            <div id="email-availability-status" class="hidden mt-1.5 flex items-center justify-between text-[11px] font-semibold px-1">
+            </div>
+          </div>
+
+          <div>
+            <label for="register-password" class="block text-xs font-semibold text-slate-600 mb-1">Crie uma senha</label>
+            <div class="relative">
+              <i data-lucide="lock" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="password" id="register-password" oninput="evaluatePasswordSecurity()" required minlength="4" placeholder="Mínimo 4 caracteres"
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-800 focus:outline-none focus:border-primary" />
+            </div>
+
+            <!-- Medidor de Segurança da Senha -->
+            <div id="password-strength-box" class="hidden mt-2 p-2.5 rounded-xl bg-white/90 border border-slate-200/80 space-y-1.5">
+              <div class="flex items-center justify-between text-[11px] font-bold">
+                <span class="text-slate-500">Segurança da senha:</span>
+                <span id="password-strength-label" class="text-rose-600">Fraco</span>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 h-2">
+                <div id="strength-seg-1" class="rounded-full bg-rose-500 transition-all duration-300"></div>
+                <div id="strength-seg-2" class="rounded-full bg-slate-200 transition-all duration-300"></div>
+                <div id="strength-seg-3" class="rounded-full bg-slate-200 transition-all duration-300"></div>
+              </div>
+              <p id="password-strength-hint" class="text-[10px] text-slate-500 leading-tight">
+                Obrigatório estar em <strong class="text-emerald-600">Verde (Seguro)</strong>: 8+ caracteres, maiúscula, número e símbolo.
+              </p>
+            </div>
+          </div>
+
+          <div>
+            <label for="register-confirm-password" class="block text-xs font-semibold text-slate-600 mb-1">Confirmar senha</label>
+            <div class="relative">
+              <i data-lucide="shield-check" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+              <input type="password" id="register-confirm-password" oninput="checkPasswordMatch()" required minlength="4" placeholder="Digite a senha novamente"
+                class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-800 focus:outline-none focus:border-primary" />
+            </div>
+            <p id="password-match-status" class="hidden mt-1 text-[11px] font-semibold px-1"></p>
+          </div>
+
+          <button type="submit" id="btn-submit-register"
+            class="w-full py-3.5 mt-1 rounded-2xl bg-primary theme-transition hover:opacity-95 active:scale-[0.99] transition text-white font-bold text-sm shadow-md flex items-center justify-center gap-2">
+            <i data-lucide="user-plus" class="w-4 h-4"></i>
+            <span>Abrir Conta Vorcaro (Saldo R$ 0,00)</span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Lista de Contas Cadastradas neste Dispositivo -->
+      <div class="mt-5 pt-3 border-t border-slate-200/80">
+        <button type="button" onclick="toggleSavedAccountsList()"
+          class="w-full flex items-center justify-between text-xs font-bold text-slate-600 hover:text-primary py-1 transition">
+          <span class="flex items-center gap-1.5">
+            <i data-lucide="users" class="w-3.5 h-3.5 text-primary"></i>
+            Contas Banco Vorcaro neste aparelho (<span id="saved-accounts-count">0</span>)
+          </span>
+          <i id="saved-accounts-chevron" data-lucide="chevron-down" class="w-4 h-4 transition-transform"></i>
+        </button>
+
+        <div id="saved-accounts-panel" class="mt-2 space-y-1.5 max-h-32 overflow-y-auto no-scrollbar">
+          <!-- Renderizado via JS -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ÁREA DE CONTEÚDO ROLÁVEL DAS TELAS AUTENTICADAS -->
+    <div id="screens-container" class="hidden flex-1 overflow-y-auto no-scrollbar pb-24">
+
+      <!-- ========================================== -->
+      <!-- TELA 1: INÍCIO (HOME)                      -->
+      <!-- ========================================== -->
+      <section id="screen-home" class="screen-animate">
+        <!-- Cabeçalho Colorido estilo Banco Digital -->
+        <div class="bg-primary theme-transition text-white px-5 pt-4 pb-8 rounded-b-[28px] shadow-sm">
+          <!-- Identidade Banco Vorcaro no topo do cabeçalho -->
+          <div class="flex items-center justify-between mb-3 pb-2 border-b border-white/15">
+            <div class="flex items-center gap-2">
+              <span class="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center font-display font-extrabold text-[11px]">BV</span>
+              <span class="text-xs font-display font-bold tracking-wide">Banco Vorcaro</span>
+            </div>
+            <span id="bank-badge" class="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-white/15">Vorcaro • Estilo Nu</span>
+          </div>
+
+          <div class="flex items-center justify-between mb-4">
+            <!-- Botão Avatar para Abrir Perfil -->
+            <button onclick="switchScreen('profile')" aria-label="Abrir perfil do usuário"
+              class="flex items-center gap-3 text-left group rounded-2xl pr-2 py-1 hover:bg-white/10 transition">
+              <div id="header-avatar" class="w-11 h-11 rounded-full bg-white/20 backdrop-blur-sm border border-white/40 flex items-center justify-center font-display font-bold text-base group-hover:scale-105 transition">
+                BV
+              </div>
+              <div>
+                <p class="text-xs text-white/80 font-medium flex items-center gap-1">
+                  Meu Perfil
+                  <i data-lucide="chevron-right" class="w-3 h-3"></i>
+                </p>
+                <h1 id="header-user-name" class="text-base font-bold tracking-tight">Olá, Cliente</h1>
+              </div>
+            </button>
+
+            <!-- Ações do Topo: Olho, Assistente IA e Perfil -->
+            <div class="flex items-center gap-1.5">
+              <button onclick="toggleBalanceVisibility()" aria-label="Ocultar ou mostrar saldo"
+                class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 transition flex items-center justify-center">
+                <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+              </button>
+              <button onclick="toggleAIChat(true)" aria-label="Abrir Assistente IA Vorcaro"
+                class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 transition flex items-center justify-center relative">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span class="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400"></span>
+              </button>
+              <button onclick="switchScreen('profile')" aria-label="Configurações do perfil"
+                class="w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 active:scale-95 transition flex items-center justify-center">
+                <i data-lucide="user-cog" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Saldo em Conta -->
+          <div class="flex items-end justify-between gap-2">
+            <div>
+              <span class="text-xs font-medium text-white/85 uppercase tracking-wider">Saldo disponível (BRL)</span>
+              <div id="balance-display" class="text-3xl font-display font-extrabold tracking-tight mt-1">
+                R$ 0,00
+              </div>
+            </div>
+            <div class="text-right bg-white/10 px-3 py-1.5 rounded-2xl border border-white/15">
+              <span class="block text-[10px] text-white/75 font-semibold">Cofrinho (100% CDI)</span>
+              <span id="home-cofrinho-summary" class="text-xs font-extrabold text-emerald-300">R$ 0,00</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card Flutuante: Resumo Receitas vs Despesas -->
+        <div class="px-5 -mt-5">
+          <div class="bg-card theme-transition rounded-2xl p-4 shadow-sm grid grid-cols-2 gap-3">
+            <!-- Receitas -->
+            <div class="flex items-center gap-3 pr-2 border-r border-slate-100">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <i data-lucide="arrow-up-right" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="text-[11px] font-medium text-slate-500">Entradas</p>
+                <p id="income-display" class="text-sm font-bold text-emerald-600 truncate">R$ 0,00</p>
+              </div>
+            </div>
+
+            <!-- Despesas -->
+            <div class="flex items-center gap-3 pl-1">
+              <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                <i data-lucide="arrow-down-left" class="w-5 h-5"></i>
+              </div>
+              <div class="min-w-0">
+                <p class="text-[11px] font-medium text-slate-500">Saídas</p>
+                <p id="expense-display" class="text-sm font-bold text-rose-600 truncate">R$ 0,00</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Carrossel Horizontal de Atalhos Rápidos -->
+        <div class="mt-6">
+          <div class="flex gap-3.5 overflow-x-auto no-scrollbar px-5 pb-1">
+            <!-- Atalho 1: Depositar -->
+            <button onclick="openNewTransaction('entrada')" class="flex flex-col items-center gap-1.5 shrink-0 group">
+              <div class="w-14 h-14 rounded-full bg-card-sec theme-transition group-hover:scale-105 group-active:scale-95 transition flex items-center justify-center text-emerald-600 shadow-xs">
+                <i data-lucide="plus-circle" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-700">Depositar</span>
+            </button>
+
+            <!-- Atalho 2: Área Pix -->
+            <button onclick="openPixTab('transfer')" class="flex flex-col items-center gap-1.5 shrink-0 group">
+              <div class="w-14 h-14 rounded-full bg-card-sec theme-transition group-hover:scale-105 group-active:scale-95 transition flex items-center justify-center text-primary shadow-xs">
+                <i data-lucide="send" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-700">Pix</span>
+            </button>
+
+            <!-- Atalho 2b: Ler QR Code -->
+            <button onclick="openQRScannerModal()" class="flex flex-col items-center gap-1.5 shrink-0 group">
+              <div class="w-14 h-14 rounded-full bg-card-sec theme-transition group-hover:scale-105 group-active:scale-95 transition flex items-center justify-center text-slate-700 shadow-xs">
+                <i data-lucide="qr-code" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-700">Ler QR</span>
+            </button>
+
+            <!-- Atalho 3: Render / Cofrinho -->
+            <button onclick="openServicesTab('cofrinho')" class="flex flex-col items-center gap-1.5 shrink-0 group">
+              <div class="w-14 h-14 rounded-full bg-card-sec theme-transition group-hover:scale-105 group-active:scale-95 transition flex items-center justify-center text-emerald-600 shadow-xs">
+                <i data-lucide="trending-up" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-700">Render</span>
+            </button>
+
+            <!-- Atalho 4: Câmbio USD / EUR -->
+            <button onclick="switchScreen('exchange')" class="flex flex-col items-center gap-1.5 shrink-0 group">
+              <div class="w-14 h-14 rounded-full bg-card-sec theme-transition group-hover:scale-105 group-active:scale-95 transition flex items-center justify-center text-accent shadow-xs">
+                <i data-lucide="globe" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-700">Dólar/Euro</span>
+            </button>
+
+            <!-- Atalho 5: Banco (Cartão/Boletos/Empréstimo) -->
+            <button onclick="openServicesTab('cartao')" class="flex flex-col items-center gap-1.5 shrink-0 group">
+              <div class="w-14 h-14 rounded-full bg-card-sec theme-transition group-hover:scale-105 group-active:scale-95 transition flex items-center justify-center text-primary shadow-xs">
+                <i data-lucide="landmark" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-700">Banco</span>
+            </button>
+
+            <!-- Atalho 6: Instalação mobile / APK -->
+            <button onclick="switchScreen('mobile')" class="flex flex-col items-center gap-1.5 shrink-0 group">
+              <div class="w-14 h-14 rounded-full bg-card-sec theme-transition group-hover:scale-105 group-active:scale-95 transition flex items-center justify-center text-slate-700 shadow-xs">
+                <i data-lucide="smartphone" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-semibold text-slate-700">APK/App</span>
+            </button>
+
+            <!-- Atalho 7: Ajuda IA Vorcaro -->
+            <button onclick="toggleAIChat(true)" class="flex flex-col items-center gap-1.5 shrink-0 group">
+              <div class="w-14 h-14 rounded-full bg-primary-light theme-transition group-hover:scale-105 group-active:scale-95 transition flex items-center justify-center text-primary shadow-xs border border-primary/20">
+                <i data-lucide="bot" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] font-bold text-primary">Ajuda IA</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Banner Compacto de Câmbio & Cofrinho -->
+        <div class="px-5 mt-5 grid grid-cols-2 gap-3">
+          <button onclick="switchScreen('exchange')" class="bg-card theme-transition p-3.5 rounded-2xl shadow-xs text-left hover:border-primary transition">
+            <div class="flex items-center justify-between text-[11px] font-bold text-slate-500">
+              <span>Câmbio Vorcaro</span>
+              <i data-lucide="arrow-up-right" class="w-3.5 h-3.5 text-primary"></i>
+            </div>
+            <p id="home-usd-quote" class="text-xs font-extrabold text-slate-800 mt-1">USD: R$ 5,45</p>
+            <p id="home-eur-quote" class="text-[11px] font-semibold text-slate-500">EUR: R$ 5,90</p>
+          </button>
+
+          <button onclick="openServicesTab('cofrinho')" class="bg-card theme-transition p-3.5 rounded-2xl shadow-xs text-left hover:border-primary transition">
+            <div class="flex items-center justify-between text-[11px] font-bold text-slate-500">
+              <span>Rendimento</span>
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-emerald-600"></i>
+            </div>
+            <p class="text-xs font-extrabold text-emerald-600 mt-1">100% do CDI</p>
+            <p class="text-[11px] font-semibold text-slate-500">Simule e resgate</p>
+          </button>
+        </div>
+
+        <!-- Seção: Minhas Metas -->
+        <div id="goals-section" class="px-5 mt-6">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+              <i data-lucide="target" class="w-4 h-4 text-accent"></i>
+              Metas Banco Vorcaro
+            </h2>
+            <span class="text-xs font-semibold text-primary">Guardar dinheiro</span>
+          </div>
+
+          <div id="goals-list" class="space-y-3">
+            <!-- Renderizado via JS -->
+          </div>
+        </div>
+
+        <!-- Seção: Últimas Movimentações -->
+        <div class="px-5 mt-6">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-base font-bold text-slate-800">Últimas movimentações</h2>
+            <button onclick="switchScreen('history')" class="text-xs font-bold text-primary hover:underline flex items-center gap-0.5">
+              Ver extrato
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+
+          <div id="recent-transactions-list" class="bg-card theme-transition rounded-2xl divide-y divide-slate-100 shadow-xs overflow-hidden">
+            <!-- Renderizado via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TELA 2: TRANSFERIR DINHEIRO (PIX)          -->
+      <!-- ========================================== -->
+      <section id="screen-transfer" class="hidden screen-animate">
+        <div class="bg-primary theme-transition text-white px-5 pt-5 pb-6 rounded-b-[26px]">
+          <div class="flex items-center justify-between">
+            <div>
+              <h1 class="text-xl font-bold">Área Pix • Banco Vorcaro</h1>
+              <p class="text-xs text-white/80 mt-0.5">QR Code, Transferir, Copia e Cola, Cobrar e Chaves</p>
+            </div>
+            <button type="button" onclick="openQRScannerModal()" aria-label="Abrir Scanner QR Code"
+              class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 active:scale-95 transition flex items-center justify-center">
+              <i data-lucide="scan-line" class="w-5 h-5"></i>
+            </button>
+          </div>
+
+          <div class="mt-4 bg-white/15 rounded-2xl px-4 py-2.5 flex items-center justify-between">
+            <span class="text-xs text-white/85 font-medium">Saldo disponível em conta</span>
+            <span id="transfer-available-balance" class="text-sm font-extrabold">R$ 0,00</span>
+          </div>
+          <p id="pix-limit-info" class="mt-2 text-[10px] font-semibold text-white/75 flex items-center gap-1">
+            <i data-lucide="shield-check" class="w-3 h-3"></i>
+            <span>Limite diário Pix: <strong id="pix-limit-used-info">R$ 0,00</strong></span>
+          </p>
+        </div>
+
+        <div class="px-5 mt-5 space-y-4">
+          <div class="grid grid-cols-2 gap-2.5">
+            <button type="button" onclick="openQRScannerModal()"
+              class="p-3.5 rounded-2xl bg-card theme-transition border-2 border-primary/30 hover:border-primary text-left shadow-xs flex items-start gap-3 transition group">
+              <div class="w-9 h-9 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition">
+                <i data-lucide="qr-code" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <span class="block text-xs font-extrabold text-slate-900">Ler QR Code</span>
+                <span class="block text-[10px] text-slate-500 leading-tight mt-0.5">Escanear câmera / Pix</span>
+              </div>
+            </button>
+
+            <button type="button" onclick="openPixTab('transfer')"
+              class="p-3.5 rounded-2xl bg-card theme-transition border border-slate-200/80 hover:border-primary text-left shadow-xs flex items-start gap-3 transition">
+              <div class="w-9 h-9 rounded-xl bg-primary-light text-primary flex items-center justify-center shrink-0">
+                <i data-lucide="send" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <span class="block text-xs font-extrabold text-slate-900">Transferir</span>
+                <span class="block text-[10px] text-slate-500 leading-tight mt-0.5">Enviar por chave Pix</span>
+              </div>
+            </button>
+
+            <button type="button" onclick="openPixTab('copiacola')"
+              class="p-3.5 rounded-2xl bg-card theme-transition border border-slate-200/80 hover:border-primary text-left shadow-xs flex items-start gap-3 transition">
+              <div class="w-9 h-9 rounded-xl bg-primary-light text-primary flex items-center justify-center shrink-0">
+                <i data-lucide="clipboard-paste" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <span class="block text-xs font-extrabold text-slate-900">Copia e Cola</span>
+                <span class="block text-[10px] text-slate-500 leading-tight mt-0.5">Colar código EMV Pix</span>
+              </div>
+            </button>
+
+            <button type="button" onclick="openPixTab('cobrar')"
+              class="p-3.5 rounded-2xl bg-card theme-transition border border-slate-200/80 hover:border-primary text-left shadow-xs flex items-start gap-3 transition">
+              <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                <i data-lucide="qr-code" class="w-4 h-4"></i>
+              </div>
+              <div class="min-w-0">
+                <span class="block text-xs font-extrabold text-slate-900">Receber / Cobrar</span>
+                <span class="block text-[10px] text-slate-500 leading-tight mt-0.5">Gerar meu QR Code</span>
+              </div>
+            </button>
+
+            <button type="button" onclick="openPixTab('chaves')"
+              class="col-span-2 p-3 rounded-2xl bg-card theme-transition border border-slate-200/80 hover:border-primary text-left shadow-xs flex items-center justify-between transition">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-primary-light text-primary flex items-center justify-center shrink-0">
+                  <i data-lucide="key-round" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <span class="block text-xs font-extrabold text-slate-900">Minhas Chaves Pix</span>
+                  <span class="block text-[10px] text-slate-500">Visualizar, copiar e usar chaves Vorcaro</span>
+                </div>
+              </div>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+            </button>
+          </div>
+
+          <!-- SUBPAINEL A: TRANSFERIR PIX -->
+          <div id="pix-panel-transfer" class="pix-subpanel space-y-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">Contatos rápidos</label>
+              <div class="flex gap-3 overflow-x-auto no-scrollbar pb-1">
+                <button type="button" onclick="fillTransferContact('Ana Clara', 'ana.clara@pix.com')"
+                  class="flex items-center gap-2 bg-card px-3 py-2 rounded-xl shadow-2xs hover:border-primary transition shrink-0">
+                  <span class="w-7 h-7 rounded-full bg-primary-light text-primary text-xs font-bold flex items-center justify-center">AC</span>
+                  <span class="text-xs font-bold text-slate-700">Ana Clara</span>
+                </button>
+                <button type="button" onclick="fillTransferContact('Lucas Mendes', '(69) 99988-1122')"
+                  class="flex items-center gap-2 bg-card px-3 py-2 rounded-xl shadow-2xs hover:border-primary transition shrink-0">
+                  <span class="w-7 h-7 rounded-full bg-primary-light text-primary text-xs font-bold flex items-center justify-center">LM</span>
+                  <span class="text-xs font-bold text-slate-700">Lucas Mendes</span>
+                </button>
+                <button type="button" onclick="fillTransferContact('Cantina Campus', '12.345.678/0001-99')"
+                  class="flex items-center gap-2 bg-card px-3 py-2 rounded-xl shadow-2xs hover:border-primary transition shrink-0">
+                  <span class="w-7 h-7 rounded-full bg-primary-light text-primary text-xs font-bold flex items-center justify-center">CC</span>
+                  <span class="text-xs font-bold text-slate-700">Cantina</span>
+                </button>
+              </div>
+            </div>
+
+            <form id="transfer-form" onsubmit="handleTransfer(event)" class="space-y-3.5">
+              <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs">
+                <label for="transfer-amount" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                  Qual o valor da transferência?
+                </label>
+                <div class="flex items-center gap-2 border-b-2 border-slate-200 focus-within:border-primary pb-1.5 transition">
+                  <span class="text-xl font-bold text-slate-400">R$</span>
+                  <input type="number" id="transfer-amount" step="0.01" min="0.01" required placeholder="0,00"
+                    class="w-full text-2xl font-display font-extrabold text-slate-800 bg-transparent focus:outline-none" />
+                </div>
+                <p id="transfer-warning" class="hidden text-[11px] font-semibold text-rose-600 mt-1.5 flex items-center gap-1">
+                  <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                  <span>Saldo insuficiente. Faça um depósito primeiro!</span>
+                </p>
+              </div>
+
+              <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+                <div>
+                  <label for="transfer-recipient" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                    Nome do destinatário
+                  </label>
+                  <input type="text" id="transfer-recipient" required placeholder="Para quem você vai transferir?"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-card-sec text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+                </div>
+
+                <div>
+                  <label for="transfer-pix-key" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                    Chave Pix, CPF ou Conta
+                  </label>
+                  <input type="text" id="transfer-pix-key" required placeholder="CPF, e-mail, celular ou chave aleatória"
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-card-sec text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+                </div>
+
+                <div>
+                  <label for="transfer-note" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">
+                    Mensagem (opcional)
+                  </label>
+                  <input type="text" id="transfer-note" maxlength="35" placeholder="Ex: Racha do lanche, Trabalho..."
+                    class="w-full px-3.5 py-2.5 rounded-xl bg-card-sec text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+                </div>
+              </div>
+
+              <button type="submit"
+                class="w-full py-3.5 rounded-2xl bg-primary hover:opacity-95 active:scale-[0.99] transition text-white font-bold text-sm shadow-md flex items-center justify-center gap-2">
+                <i data-lucide="send" class="w-4 h-4"></i>
+                Confirmar Transferência Pix
+              </button>
+            </form>
+          </div>
+
+          <!-- SUBPAINEL B: PIX COPIA E COLA -->
+          <div id="pix-panel-copiacola" class="pix-subpanel hidden space-y-3.5">
+            <form onsubmit="handlePixCopiaCola(event)" class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+              <div class="flex items-center justify-between">
+                <h2 class="text-xs font-bold text-slate-600 uppercase">Pix Copia e Cola / QR EMV</h2>
+                <button type="button" onclick="fillSamplePixCode()" class="text-[11px] font-bold text-primary hover:underline">
+                  Preencher exemplo
+                </button>
+              </div>
+              <div>
+                <label for="pix-emv-code" class="block text-xs font-semibold text-slate-600 mb-1">Código Pix Copia e Cola</label>
+                <textarea id="pix-emv-code" rows="3" required placeholder="Cole aqui o código Pix Copia e Cola..."
+                  class="w-full p-3 rounded-xl bg-card-sec text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary"></textarea>
+              </div>
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label for="pix-cc-recipient" class="block text-xs font-semibold text-slate-600 mb-1">Recebedor</label>
+                  <input type="text" id="pix-cc-recipient" required value="Estabelecimento Vorcaro"
+                    class="w-full px-3 py-2 rounded-xl bg-card-sec text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+                </div>
+                <div>
+                  <label for="pix-cc-amount" class="block text-xs font-semibold text-slate-600 mb-1">Valor (R$)</label>
+                  <input type="number" id="pix-cc-amount" step="0.01" min="0.01" required placeholder="0,00"
+                    class="w-full px-3 py-2 rounded-xl bg-card-sec text-sm font-extrabold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+                </div>
+              </div>
+              <p id="pix-cc-info" class="hidden text-[11px] font-semibold text-emerald-600 flex items-center gap-1">
+                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                <span>Código válido! Recebedor e valor detectados automaticamente.</span>
+              </p>
+              <button type="submit"
+                class="w-full py-3 rounded-2xl bg-primary text-white text-xs font-bold hover:opacity-95 transition">
+                Pagar Pix Copia e Cola
+              </button>
+            </form>
+          </div>
+
+          <!-- SUBPAINEL C: RECEBER / COBRAR COM QR CODE -->
+          <div id="pix-panel-cobrar" class="pix-subpanel hidden space-y-3.5">
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs text-center space-y-3">
+              <h2 class="text-xs font-bold text-slate-600 uppercase">Meu QR Code Pix para Receber</h2>
+              <div class="w-40 h-40 mx-auto bg-white p-2.5 rounded-2xl border border-slate-200 flex items-center justify-center shadow-2xs">
+                <canvas id="my-charge-qr-canvas" class="w-full h-full" aria-label="QR Code Pix do recebedor"></canvas>
+              </div>
+              <p id="my-charge-qr-label" class="text-[11px] text-slate-500">
+                Chave: <span id="charge-pix-key-display" class="font-bold text-primary">-</span>
+              </p>
+              <div>
+                <label for="pix-charge-amount" class="block text-[11px] font-semibold text-slate-500 mb-1">Valor da cobrança (opcional)</label>
+                <input type="number" id="pix-charge-amount" step="0.01" min="0.01" placeholder="Ex: 50,00" oninput="updateMyChargeQR()"
+                  class="w-full px-3.5 py-2 rounded-xl bg-card-sec text-sm font-bold text-slate-800 text-center focus:outline-none focus:ring-2 focus:ring-primary" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="copyGeneratedPixPayload()"
+                  class="py-2.5 px-3 rounded-xl bg-primary-light text-primary text-xs font-bold flex items-center justify-center gap-1.5">
+                  <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                  Copiar Código Pix
+                </button>
+                <button type="button" onclick="simulateReceiveChargePix()"
+                  class="py-2.5 px-3 rounded-xl bg-emerald-600 text-white text-xs font-bold flex items-center justify-center gap-1.5">
+                  <i data-lucide="arrow-down-left" class="w-3.5 h-3.5"></i>
+                  Simular Receber
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- SUBPAINEL D: MINHAS CHAVES PIX -->
+          <div id="pix-panel-chaves" class="pix-subpanel hidden space-y-3">
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+              <h2 class="text-xs font-bold text-slate-600 uppercase">Chaves Pix Cadastradas • Banco Vorcaro</h2>
+              <div class="p-3 rounded-xl bg-card-sec flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="block text-[10px] font-bold text-slate-400 uppercase">E-mail Principal</span>
+                  <span id="pix-key-email-item" class="text-xs font-bold text-slate-800 truncate block">-</span>
+                </div>
+                <button type="button" onclick="copyPixKey()" class="px-2.5 py-1 rounded-lg bg-primary text-white text-[11px] font-bold shrink-0">
+                  Copiar
+                </button>
+              </div>
+              <div class="p-3 rounded-xl bg-card-sec flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="block text-[10px] font-bold text-slate-400 uppercase">Chave Aleatória Vorcaro</span>
+                  <span class="text-xs font-bold text-slate-800 truncate block">7790b4c1-vorcaro-99a2-pix</span>
+                </div>
+                <button type="button" onclick="copyRandomPixKey()" class="px-2.5 py-1 rounded-lg bg-primary-light text-primary text-[11px] font-bold shrink-0">
+                  Copiar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Comprovante Digital Oficial Banco Vorcaro -->
+          <div id="transfer-receipt" class="hidden bg-card theme-transition p-4 rounded-2xl border-2 border-emerald-500/40 shadow-sm space-y-2.5">
+            <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div class="flex items-center gap-2 text-emerald-600 font-bold text-sm">
+                <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+                <span>Comprovante Pix Enviado</span>
+              </div>
+              <button onclick="document.getElementById('transfer-receipt').classList.add('hidden')" class="text-xs text-slate-400 hover:text-slate-600">
+                Fechar
+              </button>
+            </div>
+            <div class="text-xs space-y-1.5 text-slate-600">
+              <div class="flex justify-between">
+                <span>Instituição:</span>
+                <strong class="text-primary">Banco Vorcaro Digital S.A.</strong>
+              </div>
+              <div class="flex justify-between">
+                <span>Valor transferido:</span>
+                <strong id="receipt-amount" class="text-slate-900">R$ 0,00</strong>
+              </div>
+              <div class="flex justify-between">
+                <span>Para:</span>
+                <strong id="receipt-recipient" class="text-slate-900">-</strong>
+              </div>
+              <div class="flex justify-between">
+                <span>Chave / Conta:</span>
+                <span id="receipt-key" class="font-medium text-slate-800">-</span>
+              </div>
+              <div class="flex justify-between">
+                <span>Data e hora:</span>
+                <span id="receipt-date" class="font-medium text-slate-800">-</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TELA 3: LANÇAR (DEPÓSITO / DESPESA)        -->
+      <!-- ========================================== -->
+      <section id="screen-add" class="hidden screen-animate">
+        <div class="bg-primary theme-transition text-white px-5 pt-5 pb-6 rounded-b-[26px]">
+          <h1 class="text-xl font-bold">Novo Lançamento</h1>
+          <p class="text-xs text-white/80 mt-0.5">Adicione saldo ou registre uma despesa no Banco Vorcaro</p>
+        </div>
+
+        <form id="transaction-form" onsubmit="handleAddTransaction(event)" class="px-5 mt-5 space-y-4">
+          <div class="bg-card theme-transition p-1.5 rounded-2xl grid grid-cols-2 gap-1.5 shadow-xs">
+            <button type="button" id="type-btn-entrada" onclick="selectTransactionType('entrada')"
+              class="py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition bg-emerald-600 text-white shadow-xs">
+              <i data-lucide="arrow-up-circle" class="w-4 h-4"></i>
+              Depositar (Entrada)
+            </button>
+            <button type="button" id="type-btn-saida" onclick="selectTransactionType('saida')"
+              class="py-2.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition text-slate-600 hover:bg-slate-100">
+              <i data-lucide="arrow-down-circle" class="w-4 h-4"></i>
+              Despesa (Saída)
+            </button>
+          </div>
+
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs">
+            <label for="input-amount" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1">Valor da movimentação</label>
+            <div class="flex items-center gap-2 border-b-2 border-slate-200 focus-within:border-primary pb-1.5 transition">
+              <span class="text-xl font-bold text-slate-400">R$</span>
+              <input type="number" id="input-amount" step="0.01" min="0.01" required placeholder="0,00"
+                class="w-full text-2xl font-display font-extrabold text-slate-800 bg-transparent focus:outline-none" />
+            </div>
+            <div class="flex gap-2 mt-3">
+              <button type="button" onclick="setQuickAmount(50)" class="px-2.5 py-1 rounded-lg bg-card-sec text-xs font-bold text-slate-600 hover:text-primary">+ R$ 50</button>
+              <button type="button" onclick="setQuickAmount(100)" class="px-2.5 py-1 rounded-lg bg-card-sec text-xs font-bold text-slate-600 hover:text-primary">+ R$ 100</button>
+              <button type="button" onclick="setQuickAmount(500)" class="px-2.5 py-1 rounded-lg bg-card-sec text-xs font-bold text-slate-600 hover:text-primary">+ R$ 500</button>
+            </div>
+          </div>
+
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs">
+            <label for="input-title" class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Descrição</label>
+            <input type="text" id="input-title" required maxlength="40" placeholder="Ex: Depósito Pix, Bolsa estágio, Almoço..."
+              class="w-full px-3.5 py-2.5 rounded-xl bg-card-sec text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+          </div>
+
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs">
+            <label class="block text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2.5">Categoria</label>
+            <div id="category-grid" class="grid grid-cols-3 gap-2">
+              <!-- Categorias renderizadas via JS -->
+            </div>
+          </div>
+
+          <button type="submit"
+            class="w-full py-3.5 rounded-2xl bg-primary hover:opacity-95 active:scale-[0.99] transition text-white font-bold text-sm shadow-md flex items-center justify-center gap-2">
+            <i data-lucide="check-circle-2" class="w-5 h-5"></i>
+            Confirmar Lançamento
+          </button>
+        </form>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TELA 4: CÂMBIO (DÓLAR USD & EURO EUR)     -->
+      <!-- ========================================== -->
+      <section id="screen-exchange" class="hidden screen-animate">
+        <div class="bg-primary theme-transition text-white px-5 pt-5 pb-6 rounded-b-[26px]">
+          <div class="flex items-center justify-between">
+            <div>
+              <h1 class="text-xl font-bold">Câmbio Vorcaro (USD & EUR)</h1>
+              <p class="text-xs text-white/80 mt-0.5">Compre ou venda Dólar e Euro com cotação ajustável</p>
+            </div>
+            <div class="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center">
+              <i data-lucide="globe" class="w-5 h-5"></i>
+            </div>
+          </div>
+
+          <div class="mt-4 grid grid-cols-2 gap-2.5">
+            <div class="bg-white/15 rounded-2xl p-3">
+              <span class="text-[10px] uppercase tracking-wider text-white/80 font-bold">Carteira Dólar</span>
+              <p id="wallet-usd-display" class="text-base font-extrabold mt-0.5">US$ 0,00</p>
+            </div>
+            <div class="bg-white/15 rounded-2xl p-3">
+              <span class="text-[10px] uppercase tracking-wider text-white/80 font-bold">Carteira Euro</span>
+              <p id="wallet-eur-display" class="text-base font-extrabold mt-0.5">€ 0,00</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-5 mt-5 space-y-4">
+          <!-- Saldo BRL Disponível -->
+          <div class="bg-card theme-transition p-3.5 rounded-2xl shadow-xs flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-500">Saldo em Reais (BRL)</span>
+            <span id="exchange-brl-balance" class="text-sm font-extrabold text-slate-800">R$ 0,00</span>
+          </div>
+
+          <!-- Configuração das Cotações (Dólar e Euro) -->
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+            <div class="flex items-center justify-between">
+              <h2 class="text-xs font-bold text-slate-600 uppercase tracking-wider">Cotação Atual / Personalizada</h2>
+              <button type="button" onclick="resetExchangeQuotes()" class="text-[11px] font-bold text-primary hover:underline">
+                Padrão
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="quote-usd-input" class="block text-[11px] font-semibold text-slate-500 mb-1">1 Dólar (USD) em R$</label>
+                <input type="number" id="quote-usd-input" step="0.01" min="0.10" value="5.45" oninput="updateExchangeQuotes()"
+                  class="w-full px-3 py-2 rounded-xl bg-card-sec text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+              </div>
+              <div>
+                <label for="quote-eur-input" class="block text-[11px] font-semibold text-slate-500 mb-1">1 Euro (EUR) em R$</label>
+                <input type="number" id="quote-eur-input" step="0.01" min="0.10" value="5.90" oninput="updateExchangeQuotes()"
+                  class="w-full px-3 py-2 rounded-xl bg-card-sec text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+              </div>
+            </div>
+          </div>
+
+          <!-- Formulário de Compra / Venda de Moeda Estrangeira -->
+          <form onsubmit="handleExchangeOperation(event)" class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3.5">
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label for="exchange-currency" class="block text-xs font-semibold text-slate-500 mb-1">Moeda</label>
+                <select id="exchange-currency" onchange="updateExchangePreview()"
+                  class="w-full px-3 py-2.5 rounded-xl bg-card-sec text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary">
+                  <option value="USD">Dólar (USD)</option>
+                  <option value="EUR">Euro (EUR)</option>
+                </select>
+              </div>
+              <div>
+                <label for="exchange-side" class="block text-xs font-semibold text-slate-500 mb-1">Operação</label>
+                <select id="exchange-side" onchange="updateExchangePreview()"
+                  class="w-full px-3 py-2.5 rounded-xl bg-card-sec text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary">
+                  <option value="buy">Comprar Moeda (com BRL)</option>
+                  <option value="sell">Vender Moeda (receber BRL)</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="exchange-foreign-amount" class="block text-xs font-semibold text-slate-500 mb-1">
+                Quantidade em moeda estrangeira (USD / EUR)
+              </label>
+              <input type="number" id="exchange-foreign-amount" step="0.01" min="0.01" required placeholder="Ex: 10,00" oninput="updateExchangePreview()"
+                class="w-full px-3.5 py-2.5 rounded-xl bg-card-sec text-base font-extrabold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+            </div>
+
+            <div class="p-3 rounded-xl bg-primary-light flex items-center justify-between text-xs">
+              <span class="font-semibold text-slate-700">Total estimado em Reais:</span>
+              <strong id="exchange-brl-preview" class="text-sm font-extrabold text-primary">R$ 0,00</strong>
+            </div>
+
+            <button type="submit"
+              class="w-full py-3.5 rounded-2xl bg-primary hover:opacity-95 active:scale-[0.99] transition text-white font-bold text-sm shadow-md flex items-center justify-center gap-2">
+              <i data-lucide="repeat" class="w-4 h-4"></i>
+              Executar Câmbio Vorcaro
+            </button>
+          </form>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TELA 5: SERVIÇOS BANCÁRIOS COMPLETOS       -->
+      <!-- (COFRINHO/RENDER, CARTÃO, BOLETO, EMPRÉSTIMO, SEGURO) -->
+      <!-- ========================================== -->
+      <section id="screen-services" class="hidden screen-animate">
+        <div class="bg-primary theme-transition text-white px-5 pt-5 pb-6 rounded-b-[26px]">
+          <h1 class="text-xl font-bold">Banco Vorcaro • Serviços</h1>
+          <p class="text-xs text-white/80 mt-0.5">Rendimento, Cartão, Boletos, Empréstimo e Seguros</p>
+
+          <!-- Seletor de Serviço -->
+          <div class="mt-4 flex gap-2 overflow-x-auto no-scrollbar pb-1">
+            <button type="button" onclick="openServicesTab('cofrinho')" id="srv-tab-cofrinho"
+              class="srv-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-white text-slate-900 shrink-0 transition">
+              Render (Cofrinho)
+            </button>
+            <button type="button" onclick="openServicesTab('cartao')" id="srv-tab-cartao"
+              class="srv-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white shrink-0 transition">
+              Cartão
+            </button>
+            <button type="button" onclick="openServicesTab('boleto')" id="srv-tab-boleto"
+              class="srv-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white shrink-0 transition">
+              Boletos
+            </button>
+            <button type="button" onclick="openServicesTab('emprestimo')" id="srv-tab-emprestimo"
+              class="srv-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white shrink-0 transition">
+              Empréstimo
+            </button>
+            <button type="button" onclick="openServicesTab('seguros')" id="srv-tab-seguros"
+              class="srv-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white shrink-0 transition">
+              Seguros
+            </button>
+            <button type="button" onclick="openServicesTab('investimentos')" id="srv-tab-investimentos"
+              class="srv-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white shrink-0 transition">
+              Investimentos
+            </button>
+            <button type="button" onclick="openServicesTab('cashback')" id="srv-tab-cashback"
+              class="srv-tab px-3.5 py-1.5 rounded-full text-xs font-bold bg-white/15 text-white shrink-0 transition">
+              Cashback
+            </button>
+          </div>
+        </div>
+
+        <div class="px-5 mt-5 space-y-4">
+          <!-- ABA 1: COFRINHO / RENDIMENTO AUTOMÁTICO -->
+          <div id="srv-panel-cofrinho" class="srv-panel space-y-4">
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-500 uppercase">Saldo no Cofrinho (100% CDI)</span>
+                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-600">Liquidez Diária</span>
+              </div>
+              <p id="cofrinho-balance-display" class="text-2xl font-display font-extrabold text-slate-900">R$ 0,00</p>
+              <p class="text-[11px] text-slate-500">
+                Rendimentos acumulados: <strong id="cofrinho-earned-display" class="text-emerald-600">R$ 0,00</strong>
+              </p>
+            </div>
+
+            <form onsubmit="handleCofrinhoAction(event)" class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+              <div class="grid grid-cols-2 gap-2">
+                <select id="cofrinho-action-type"
+                  class="px-3 py-2.5 rounded-xl bg-card-sec text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary">
+                  <option value="invest">Aplicar do saldo (Render)</option>
+                  <option value="redeem">Resgatar para conta</option>
+                </select>
+                <input type="number" id="cofrinho-amount" step="0.01" min="0.01" required placeholder="Valor R$"
+                  class="px-3 py-2.5 rounded-xl bg-card-sec text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+              </div>
+
+              <button type="submit"
+                class="w-full py-3 rounded-2xl bg-primary text-white text-xs font-bold hover:opacity-95 transition">
+                Confirmar Operação no Cofrinho
+              </button>
+
+              <button type="button" onclick="simulateYieldNow()"
+                class="w-full py-2.5 rounded-2xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="trending-up" class="w-4 h-4"></i>
+                Simular Rendimento Agora (+5% sobre o Cofrinho)
+              </button>
+            </form>
+          </div>
+
+          <!-- ABA 2: CARTÃO DE CRÉDITO E DÉBITO -->
+          <div id="srv-panel-cartao" class="srv-panel hidden space-y-4">
+            <div class="bg-primary theme-transition text-white p-5 rounded-3xl shadow-md space-y-5">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-widest text-white/80">Cartão Vorcaro Black / Gold</span>
+                <i data-lucide="wifi" class="w-4 h-4 rotate-90 text-white/80"></i>
+              </div>
+              <p class="text-base font-mono tracking-widest">•••• •••• •••• 7790</p>
+              <div class="flex items-end justify-between text-xs">
+                <div>
+                  <span class="block text-[10px] text-white/70">Titular</span>
+                  <strong id="card-holder-name">CLIENTE VORCARO</strong>
+                </div>
+                <div class="text-right">
+                  <span class="block text-[10px] text-white/70">Limite Total</span>
+                  <strong>R$ 5.000,00</strong>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+              <div class="flex items-center justify-between text-xs">
+                <span class="font-semibold text-slate-500">Fatura atual do cartão:</span>
+                <strong id="card-invoice-display" class="text-sm font-extrabold text-rose-600">R$ 0,00</strong>
+              </div>
+              <form onsubmit="handleCardCharge(event)" class="flex gap-2">
+                <input type="number" id="card-charge-amount" step="0.01" min="0.01" required placeholder="Simular compra no crédito (R$)"
+                  class="flex-1 px-3 py-2 rounded-xl bg-card-sec text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+                <button type="submit" class="px-4 py-2 rounded-xl bg-primary text-white text-xs font-bold">
+                  Comprar
+                </button>
+              </form>
+              <div class="grid grid-cols-2 gap-2">
+                <button type="button" onclick="payCardInvoice()"
+                  class="py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold transition">
+                  Pagar Fatura
+                </button>
+                <button type="button" onclick="parcelCardInvoice()"
+                  class="py-2.5 rounded-xl bg-primary-light hover:opacity-90 text-primary text-xs font-bold transition">
+                  Parcelar em 3x
+                </button>
+              </div>
+              <p class="text-[10px] text-slate-400 leading-tight">Parcelar divide a fatura atual em 3x sem juros de R$ 50,00 mínimos por parcela.</p>
+            </div>
+          </div>
+
+          <!-- ABA 3: PAGAMENTO DE BOLETOS E CONTAS -->
+          <div id="srv-panel-boleto" class="srv-panel hidden space-y-4">
+            <form onsubmit="handlePayBoleto(event)" class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+              <h2 class="text-xs font-bold text-slate-600 uppercase">Pagar Boleto / Conta de Consumo</h2>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Descrição ou Código de Barras</label>
+                <input type="text" id="boleto-desc" required placeholder="Ex: Conta de Luz / Internet / Boleto"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-card-sec text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Valor do boleto (R$)</label>
+                <input type="number" id="boleto-amount" step="0.01" min="0.01" required placeholder="0,00"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-card-sec text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+              </div>
+              <button type="submit"
+                class="w-full py-3 rounded-2xl bg-primary text-white text-xs font-bold hover:opacity-95 transition">
+                Pagar Agora com Saldo Vorcaro
+              </button>
+            </form>
+          </div>
+
+          <!-- ABA 4: EMPRÉSTIMO PESSOAL -->
+          <div id="srv-panel-emprestimo" class="srv-panel hidden space-y-4">
+            <form onsubmit="handleLoanRequest(event)" class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+              <h2 class="text-xs font-bold text-slate-600 uppercase">Crédito Pessoal Banco Vorcaro</h2>
+              <p class="text-[11px] text-slate-500">O valor aprovado cai na hora no seu saldo em Reais (BRL).</p>
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Valor desejado (R$)</label>
+                <input type="number" id="loan-amount" step="0.01" min="10" required placeholder="Ex: 500,00"
+                  class="w-full px-3.5 py-2.5 rounded-xl bg-card-sec text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+              </div>
+              <button type="submit"
+                class="w-full py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition">
+                Contratar Crédito e Receber na Conta
+              </button>
+            </form>
+          </div>
+
+          <!-- ABA 5: SEGUROS E ASSISTÊNCIAS -->
+          <div id="srv-panel-seguros" class="srv-panel hidden space-y-3">
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-xs font-bold text-slate-800">Seguro Pix & Celular Vorcaro</h3>
+                <p class="text-[11px] text-slate-500">Proteção mensal de R$ 14,90 contra transações indevidas.</p>
+              </div>
+              <button type="button" onclick="hireInsurance('Seguro Pix & Celular Vorcaro', 14.90)"
+                class="px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold shrink-0">
+                Assinar
+              </button>
+            </div>
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-xs font-bold text-slate-800">Assistência Residencial 24h</h3>
+                <p class="text-[11px] text-slate-500">Chaveiro, encanador e eletricista por R$ 19,90/mês.</p>
+              </div>
+              <button type="button" onclick="hireInsurance('Assistência Residencial Vorcaro', 19.90)"
+                class="px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold shrink-0">
+                Assinar
+              </button>
+            </div>
+          </div>
+
+          <!-- ABA 6: INVESTIMENTOS -->
+          <div id="srv-panel-investimentos" class="srv-panel hidden space-y-3">
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-xs font-bold text-slate-800">CDB Vorcaro Plus</h3>
+                <p class="text-[11px] text-slate-500">110% do CDI • Aplicação a partir de R$ 100,00</p>
+              </div>
+              <button type="button" onclick="investProduct('CDB Vorcaro Plus', 100)"
+                class="px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold shrink-0">
+                Investir R$ 100
+              </button>
+            </div>
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-xs font-bold text-slate-800">Tesouro Vorcaro Ouro</h3>
+                <p class="text-[11px] text-slate-500">Simulação educacional • IPCA + 6% a.a.</p>
+              </div>
+              <button type="button" onclick="investProduct('Tesouro Vorcaro Ouro', 250)"
+                class="px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold shrink-0">
+                Investir R$ 250
+              </button>
+            </div>
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-xs font-bold text-slate-800">Fundo Multimercado Vorcaro</h3>
+                <p class="text-[11px] text-slate-500">Perfil moderado • Aplicação de R$ 500,00</p>
+              </div>
+              <button type="button" onclick="investProduct('Fundo Multimercado Vorcaro', 500)"
+                class="px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold shrink-0">
+                Investir R$ 500
+              </button>
+            </div>
+            <p class="text-[10px] text-slate-400 leading-tight px-1">Simulação educacional: o valor sai do saldo em conta e é registrado no extrato.</p>
+          </div>
+
+          <!-- ABA 7: CASHBACK -->
+          <div id="srv-panel-cashback" class="srv-panel hidden space-y-3">
+            <div class="bg-primary theme-transition text-white p-4 rounded-2xl shadow-xs">
+              <h3 class="text-xs font-bold uppercase tracking-widest text-white/85">Programa Cashback Vorcaro</h3>
+              <p class="text-[11px] text-white/80 mt-1">Resgate suas recompensas disponíveis diretamente no saldo da conta.</p>
+            </div>
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-xs font-bold text-slate-800">Cashback Boas-vindas</h3>
+                <p class="text-[11px] text-slate-500">Bônus de R$ 10,00 para novos clientes Vorcaro.</p>
+              </div>
+              <button type="button" onclick="claimCashbackReward('Cashback Boas-vindas', 10)"
+                class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0">
+                Resgatar
+              </button>
+            </div>
+            <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3">
+              <div>
+                <h3 class="text-xs font-bold text-slate-800">Cashback Compras QR</h3>
+                <p class="text-[11px] text-slate-500">Recompensa de R$ 5,00 por pagamentos com QR Code.</p>
+              </div>
+              <button type="button" onclick="claimCashbackReward('Cashback Compras QR', 5)"
+                class="px-3 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold shrink-0">
+                Resgatar
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TELA 6: EXTRATO (HISTÓRICO E BUSCA)        -->
+      <!-- ========================================== -->
+      <section id="screen-history" class="hidden screen-animate">
+        <div class="bg-primary theme-transition text-white px-5 pt-5 pb-6 rounded-b-[26px]">
+          <div class="flex items-center justify-between">
+            <div>
+              <h1 class="text-xl font-bold">Extrato Banco Vorcaro</h1>
+              <p class="text-xs text-white/80 mt-0.5">Consulte e filtre todas as movimentações</p>
+            </div>
+            <span id="history-count-badge" class="text-xs font-bold bg-white/20 px-3 py-1 rounded-full">0 itens</span>
+          </div>
+
+          <div class="mt-4 relative">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2"></i>
+            <input type="text" id="search-input" oninput="renderHistory()" placeholder="Buscar lançamento por nome..."
+              class="w-full pl-10 pr-4 py-2.5 rounded-xl bg-white text-slate-800 placeholder-slate-400 text-sm font-medium focus:outline-none shadow-xs" />
+          </div>
+        </div>
+
+        <div class="px-5 mt-4 flex items-center gap-2">
+          <button onclick="setHistoryFilter('todas')" id="filter-todas"
+            class="filter-pill px-4 py-1.5 rounded-full text-xs font-bold bg-primary text-white shadow-xs transition">
+            Todas
+          </button>
+          <button onclick="setHistoryFilter('entrada')" id="filter-entrada"
+            class="filter-pill px-4 py-1.5 rounded-full text-xs font-bold bg-card text-slate-600 transition">
+            Entradas
+          </button>
+          <button onclick="setHistoryFilter('saida')" id="filter-saida"
+            class="filter-pill px-4 py-1.5 rounded-full text-xs font-bold bg-card text-slate-600 transition">
+            Saídas
+          </button>
+        </div>
+
+        <div class="px-5 mt-4">
+          <div id="full-history-list" class="bg-card theme-transition rounded-2xl divide-y divide-slate-100 shadow-xs overflow-hidden">
+            <!-- Renderizado via JS -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TELA 7: PERFIL DO CLIENTE BANCO VORCARO    -->
+      <!-- ========================================== -->
+      <section id="screen-profile" class="hidden screen-animate">
+        <div class="bg-primary theme-transition text-white px-5 pt-5 pb-8 rounded-b-[28px] text-center relative">
+          <button onclick="switchScreen('home')" aria-label="Voltar ao início"
+            class="absolute left-5 top-5 w-9 h-9 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          </button>
+
+          <span class="inline-block text-[10px] font-bold uppercase tracking-widest bg-white/15 px-3 py-0.5 rounded-full mb-2">
+            Cliente Banco Vorcaro
+          </span>
+
+          <div id="profile-avatar-large"
+            class="w-20 h-20 mx-auto rounded-full bg-white/20 border-2 border-white/50 flex items-center justify-center font-display font-extrabold text-2xl shadow-md overflow-hidden">
+            BV
+          </div>
+          <h1 id="profile-display-name" class="text-lg font-bold mt-3">Cliente Vorcaro</h1>
+          <p id="profile-display-email" class="text-xs text-white/80">cliente@vorcaro.com</p>
+
+          <div class="mt-3 flex items-center justify-center gap-2">
+            <label for="profile-photo-input"
+              class="cursor-pointer px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 transition">
+              <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+              Trocar foto
+            </label>
+            <input type="file" id="profile-photo-input" accept="image/*" onchange="handleProfilePhotoChange(event)" class="hidden" />
+            <button type="button" onclick="removeProfilePhoto()"
+              class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-white text-[11px] font-bold flex items-center gap-1.5 transition">
+              <i data-lucide="user" class="w-3.5 h-3.5"></i>
+              Remover
+            </button>
+          </div>
+        </div>
+
+        <div class="px-5 -mt-4 space-y-4">
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-[11px] font-semibold text-slate-400 uppercase">Banco Vorcaro • Agência e Conta</p>
+                <p class="text-sm font-bold text-slate-800">Banco 779 • Ag 0001 • Cc 48291-0</p>
+              </div>
+              <span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-600">Conta Ativa</span>
+            </div>
+
+            <div class="pt-2.5 border-t border-slate-100 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[11px] font-semibold text-slate-400 uppercase">Minha Chave Pix Vorcaro</p>
+                <p id="profile-pix-key" class="text-xs font-bold text-slate-700 truncate">cliente@vorcaro.com</p>
+              </div>
+              <button onclick="copyPixKey()"
+                class="px-3 py-1.5 rounded-xl bg-primary-light text-primary text-xs font-bold flex items-center gap-1.5 shrink-0 hover:opacity-80 active:scale-95 transition">
+                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                Copiar
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+            <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider">Segurança • Limite Diário Pix</h2>
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-semibold text-slate-500">Limite por dia</span>
+              <strong id="profile-pix-limit-label" class="text-sm font-extrabold text-primary">R$ 5.000,00</strong>
+            </div>
+            <input type="range" id="profile-pix-limit-range" min="50000" max="500000" step="50000" value="500000"
+              oninput="updatePixDailyLimit(this.value)"
+              class="w-full accent-[var(--primary)]" aria-label="Limite diário de Pix" />
+            <div class="flex justify-between text-[10px] font-semibold text-slate-400">
+              <span>R$ 500</span>
+              <span>R$ 5.000</span>
+            </div>
+          </div>
+
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs">
+            <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">Configurações • Modo da Tela</h2>
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="btn-mode-light" onclick="setDisplayMode('light')"
+                class="py-2.5 px-3 rounded-xl bg-primary text-white text-xs font-bold flex items-center justify-center gap-2 transition shadow-2xs">
+                <i data-lucide="sun" class="w-4 h-4"></i>
+                Modo Claro
+              </button>
+              <button type="button" id="btn-mode-dark" onclick="setDisplayMode('dark')"
+                class="py-2.5 px-3 rounded-xl bg-card-sec text-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition hover:ring-2 hover:ring-primary">
+                <i data-lucide="moon" class="w-4 h-4"></i>
+                Modo Escuro
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-primary-light border border-primary/20 p-4 rounded-2xl flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 shadow-xs">
+                <i data-lucide="bot" class="w-5 h-5"></i>
+              </div>
+              <div>
+                <h3 class="text-xs font-bold text-slate-900">Dúvidas sobre o banco ou projeto?</h3>
+                <p class="text-[11px] text-slate-600">Pergunte ao Assistente IA Vorcaro.</p>
+              </div>
+            </div>
+            <button onclick="toggleAIChat(true)"
+              class="px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold shrink-0 hover:opacity-95 transition">
+              Abrir IA
+            </button>
+          </div>
+
+          <button type="button" onclick="switchScreen('mobile')"
+            class="w-full p-4 rounded-2xl bg-card theme-transition shadow-xs flex items-center justify-between text-left hover:border-primary transition">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-xl bg-card-sec text-primary flex items-center justify-center">
+                <i data-lucide="smartphone" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <p class="text-xs font-bold text-slate-800">Instalar no celular (PWA & .APK)</p>
+                <p class="text-[11px] text-slate-500">Como testar no celular, Vercel e gerar .APK</p>
+              </div>
+            </div>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-slate-400"></i>
+          </button>
+
+          <form onsubmit="handleUpdateProfile(event)" class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-3">
+            <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider">Editar Dados Pessoais</h2>
+            <div>
+              <label for="profile-edit-name" class="block text-xs font-semibold text-slate-600 mb-1">Nome de exibição</label>
+              <input type="text" id="profile-edit-name" required maxlength="30"
+                class="w-full px-3.5 py-2 rounded-xl bg-card-sec text-sm font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+            </div>
+            <button type="submit"
+              class="w-full py-2.5 rounded-xl bg-primary text-white text-xs font-bold hover:opacity-95 transition">
+              Salvar Alterações
+            </button>
+          </form>
+
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs">
+            <h2 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">Tema Visual do Banco Vorcaro</h2>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" onclick="setTheme('nubank')"
+                class="py-2 px-2 rounded-xl bg-card-sec text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 hover:ring-2 hover:ring-[#820AD1]">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#820AD1]"></span> Nubank
+              </button>
+              <button type="button" onclick="setTheme('inter')"
+                class="py-2 px-2 rounded-xl bg-card-sec text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 hover:ring-2 hover:ring-[#FF7A00]">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#FF7A00]"></span> Inter
+              </button>
+              <button type="button" onclick="setTheme('itau')"
+                class="py-2 px-2 rounded-xl bg-card-sec text-xs font-bold text-slate-700 flex items-center justify-center gap-1.5 hover:ring-2 hover:ring-[#003399]">
+                <span class="w-2.5 h-2.5 rounded-full bg-[#003399]"></span> Itaú
+              </button>
+            </div>
+          </div>
+
+          <button type="button" id="reset-demo-data-button" onclick="resetDemoData()"
+            class="w-full py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-2 transition">
+            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+            Resetar dados de demonstração
+          </button>
+
+          <button onclick="logout()"
+            class="w-full py-3 rounded-2xl bg-rose-50 hover:bg-rose-100 text-rose-600 font-bold text-xs flex items-center justify-center gap-2 transition">
+            <i data-lucide="log-out" class="w-4 h-4"></i>
+            Sair do Banco Vorcaro
+          </button>
+        </div>
+      </section>
+
+      <!-- ========================================== -->
+      <!-- TELA 8: INSTALAR APP (PWA/APK) & VERCEL     -->
+      <!-- ========================================== -->
+      <section id="screen-mobile" class="hidden screen-animate">
+        <div class="bg-primary theme-transition text-white px-5 pt-5 pb-6 rounded-b-[26px]">
+          <div class="flex items-center gap-3">
+            <button onclick="switchScreen('home')" aria-label="Voltar"
+              class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <div>
+              <h1 class="text-lg font-bold">Instalar app, Vercel & .APK</h1>
+              <p class="text-xs text-white/80">Guia prático para iPhone, Android e entrega</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="px-5 mt-5 space-y-3.5 text-xs text-slate-700">
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-2">
+            <h2 class="font-bold text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="globe" class="w-4 h-4 text-primary"></i>
+              1. Instalar como PWA
+            </h2>
+            <p class="leading-relaxed text-slate-600">
+              No iPhone, abra no Safari e use <strong>Compartilhar &gt; Adicionar à Tela de Início</strong>. No Android, use o botão <strong>Instalar app</strong> do navegador ou o banner do app.
+            </p>
+          </div>
+
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-2">
+            <h2 class="font-bold text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="package" class="w-4 h-4 text-primary"></i>
+              2. Gerar APK no Android
+            </h2>
+            <p class="leading-relaxed text-slate-600">
+              O projeto usa Capacitor. No computador, execute <code class="bg-card-sec px-1.5 py-0.5 rounded font-mono">npm run build</code>, <code class="bg-card-sec px-1.5 py-0.5 rounded font-mono">npx cap sync android</code> e <code class="bg-card-sec px-1.5 py-0.5 rounded font-mono">npm run apk:debug</code>. O APK fica em <code class="bg-card-sec px-1.5 py-0.5 rounded font-mono">/dist</code>.
+            </p>
+          </div>
+
+          <div class="bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-2">
+            <h2 class="font-bold text-slate-900 flex items-center gap-1.5">
+              <i data-lucide="smartphone" class="w-4 h-4 text-primary"></i>
+              3. Versão iPhone nativa
+            </h2>
+            <p class="leading-relaxed text-slate-600">
+              Para publicar na App Store é necessário um Mac com Xcode e conta Apple Developer. O caminho recomendado para iPhone é o PWA da etapa 1.
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </div>
+
+    <!-- BOTÃO FLUTUANTE DE AJUDA COM INTELIGÊNCIA ARTIFICIAL (VISÍVEL APÓS LOGIN) -->
+    <button id="floating-ai-btn" onclick="toggleAIChat(true)" aria-label="Abrir Assistente IA Vorcaro"
+      class="hidden absolute bottom-20 right-4 z-30 bg-primary theme-transition text-white px-3.5 py-2.5 rounded-full shadow-lg border-2 border-white/80 flex items-center gap-2 hover:scale-105 active:scale-95 transition">
+      <i data-lucide="sparkles" class="w-4 h-4"></i>
+      <span class="text-xs font-bold tracking-tight">Ajuda IA</span>
+    </button>
+
+    <!-- ========================================== -->
+    <!-- MODAL DO SCANNER QR CODE PIX               -->
+    <!-- ========================================== -->
+    <div id="qr-scanner-modal" class="hidden absolute inset-0 z-40 bg-slate-950/75 backdrop-blur-xs flex flex-col justify-end">
+      <div class="bg-slate-900 text-white w-full h-[86%] rounded-t-[30px] shadow-2xl flex flex-col overflow-hidden screen-animate border-t border-slate-700">
+        <div class="px-5 py-4 flex items-center justify-between border-b border-slate-800 shrink-0">
+          <div class="flex items-center gap-2.5">
+            <div class="w-9 h-9 rounded-xl bg-primary flex items-center justify-center">
+              <i data-lucide="qr-code" class="w-4 h-4"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-display font-extrabold">Escanear QR Code Pix</h2>
+              <p class="text-[11px] text-slate-400">Aponte a câmera ou simule uma leitura instantânea</p>
+            </div>
+          </div>
+          <button type="button" onclick="closeQRScannerModal()" aria-label="Fechar Scanner QR Code"
+            class="px-3 py-1.5 rounded-full bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1 transition">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            Voltar
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-5 flex flex-col items-center justify-between gap-4">
+          <div class="relative w-64 h-64 rounded-3xl overflow-hidden bg-slate-950 border-2 border-slate-700 shadow-inner flex items-center justify-center">
+            <video id="qr-camera-video" autoplay playsinline muted class="hidden w-full h-full object-cover"></video>
+            <canvas id="qr-scan-canvas" class="hidden"></canvas>
+
+            <div id="qr-simulated-preview" class="flex flex-col items-center justify-center p-4 text-center">
+              <div class="w-36 h-36 bg-white p-2.5 rounded-2xl shadow-md flex items-center justify-center">
+                <svg viewBox="0 0 100 100" class="w-full h-full text-slate-900">
+                  <rect x="6" y="6" width="26" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="6"/>
+                  <rect x="14" y="14" width="10" height="10" rx="2" fill="currentColor"/>
+                  <rect x="68" y="6" width="26" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="6"/>
+                  <rect x="76" y="14" width="10" height="10" rx="2" fill="currentColor"/>
+                  <rect x="6" y="68" width="26" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="6"/>
+                  <rect x="14" y="76" width="10" height="10" rx="2" fill="currentColor"/>
+                  <rect x="38" y="38" width="24" height="24" rx="4" fill="var(--primary)"/>
+                  <rect x="44" y="12" width="12" height="16" fill="currentColor"/>
+                  <rect x="12" y="44" width="16" height="12" fill="currentColor"/>
+                  <rect x="72" y="44" width="16" height="12" fill="currentColor"/>
+                  <rect x="44" y="72" width="12" height="16" fill="currentColor"/>
+                </svg>
+              </div>
+              <span id="qr-camera-status-text" class="text-[10px] text-slate-400 mt-2">
+                Abrindo câmera para escanear QR Code...
+              </span>
+            </div>
+
+            <div class="pointer-events-none absolute inset-4">
+              <span class="absolute top-0 left-0 w-7 h-7 border-t-4 border-l-4 border-emerald-400 rounded-tl-xl"></span>
+              <span class="absolute top-0 right-0 w-7 h-7 border-t-4 border-r-4 border-emerald-400 rounded-tr-xl"></span>
+              <span class="absolute bottom-0 left-0 w-7 h-7 border-b-4 border-l-4 border-emerald-400 rounded-bl-xl"></span>
+              <span class="absolute bottom-0 right-0 w-7 h-7 border-b-4 border-r-4 border-emerald-400 rounded-br-xl"></span>
+              <div class="qr-scan-line absolute left-2 right-2 h-0.5 bg-emerald-400 shadow-[0_0_12px_#34d399]"></div>
+            </div>
+          </div>
+
+          <div class="w-full space-y-2.5">
+            <div class="grid grid-cols-2 gap-2">
+              <label for="qr-file-input"
+                class="cursor-pointer py-2.5 px-3 rounded-xl bg-primary hover:opacity-95 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition">
+                <i data-lucide="image" class="w-3.5 h-3.5"></i>
+                Ler da Galeria/Foto
+              </label>
+              <input type="file" id="qr-file-input" accept="image/*" onchange="handleQRImageUpload(event)" class="hidden" />
+
+              <button type="button" onclick="simulateQRReadSuccess()"
+                class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-md transition">
+                <i data-lucide="scan" class="w-3.5 h-3.5"></i>
+                Simular Leitura
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button type="button" id="qr-toggle-camera-btn" onclick="startRealCameraScan(true)"
+                class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="camera" class="w-3.5 h-3.5 text-emerald-400"></i>
+                <span id="qr-toggle-camera-label">Trocar Câmera</span>
+              </button>
+
+              <button type="button" onclick="goToPixCopiaColaFromScanner()"
+                class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="clipboard-paste" class="w-3.5 h-3.5 text-primary"></i>
+                Digitar código Pix
+              </button>
+            </div>
+
+            <button type="button" onclick="goToHistoryFromScanner()"
+              class="w-full py-2 text-center text-[11px] font-bold text-indigo-300 hover:text-white transition">
+              Ver histórico de QR Codes e transações
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL DO ASSISTENTE IA VORCARO (EMBUTIDO)  -->
+    <!-- ========================================== -->
+    <div id="ai-chat-modal" class="hidden absolute inset-0 z-40 bg-slate-950/60 backdrop-blur-xs flex flex-col justify-end">
+      <div class="bg-white w-full h-[86%] rounded-t-[30px] shadow-2xl flex flex-col overflow-hidden screen-animate">
+        <div class="bg-primary theme-transition text-white px-5 py-4 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-2xl bg-white/20 border border-white/30 flex items-center justify-center">
+              <i data-lucide="bot" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="text-sm font-display font-extrabold flex items-center gap-1.5">
+                Assistente IA Vorcaro
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+              </h2>
+              <p class="text-[11px] text-white/80">Treinado para dúvidas, banco, câmbio e projeto</p>
+            </div>
+          </div>
+
+          <button onclick="toggleAIChat(false)" aria-label="Fechar Assistente IA"
+            class="w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <!-- Sugestões Rápidas de Dúvidas -->
+        <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200/80 flex gap-2 overflow-x-auto no-scrollbar shrink-0">
+          <button type="button" onclick="sendQuickAIQuestion('Como faço para render dinheiro no Cofrinho do Banco Vorcaro?')"
+            class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-primary hover:text-primary shrink-0 transition">
+            Render dinheiro
+          </button>
+          <button type="button" onclick="sendQuickAIQuestion('Como comprar ou vender Dólar e Euro e ver a cotação?')"
+            class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-primary hover:text-primary shrink-0 transition">
+            Dólar e Euro
+          </button>
+          <button type="button" onclick="sendQuickAIQuestion('Quais serviços de banco o aplicativo oferece?')"
+            class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-primary hover:text-primary shrink-0 transition">
+            Serviços bancários
+          </button>
+          <button type="button" onclick="sendQuickAIQuestion('Como funciona o QR Code Pix, o Copia e Cola e receber cobranças?')"
+            class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-primary hover:text-primary shrink-0 transition">
+            QR Code & Pix
+          </button>
+          <button type="button" onclick="sendQuickAIQuestion('Como instalar o app no iPhone/Android e gerar o .APK?')"
+            class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-primary hover:text-primary shrink-0 transition">
+            Instalar & .APK
+          </button>
+          <button type="button" onclick="sendQuickAIQuestion('Analise meu saldo atual, carteira de moedas, cofrinho e metas.')"
+            class="px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-primary hover:text-primary shrink-0 transition">
+            Análise da conta
+          </button>
+        </div>
+
+        <!-- Área de Mensagens do Chat -->
+        <div id="ai-chat-messages" class="flex-1 overflow-y-auto p-4 space-y-3 bg-slate-50/60">
+          <div class="flex items-start gap-2.5">
+            <div class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center shrink-0 mt-0.5">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+            </div>
+            <div class="bg-white border border-slate-200/80 rounded-2xl rounded-tl-xs px-3.5 py-2.5 text-xs text-slate-700 shadow-2xs max-w-[85%] leading-relaxed">
+              Olá! Eu sou o <strong>Assistente IA do Banco Vorcaro</strong>. Estou treinado para responder dúvidas sobre <strong>depósitos, Pix, Cofrinho/rendimentos, Dólar e Euro, cartão, boletos, empréstimos, seguros, instalação PWA / .APK</strong> e analisar sua conta em tempo real. Como posso ajudar?
+            </div>
+          </div>
+        </div>
+
+        <!-- Campo de Envio de Pergunta -->
+        <form onsubmit="handleAIChatSubmit(event)" class="p-3 bg-white border-t border-slate-200 flex items-center gap-2 shrink-0">
+          <input type="text" id="ai-chat-input" required placeholder="Pergunte qualquer dúvida ao Banco Vorcaro..."
+            class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-100 text-xs font-medium text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+          <button type="submit" id="ai-chat-send-btn"
+            class="w-10 h-10 rounded-xl bg-primary text-white flex items-center justify-center shrink-0 hover:opacity-95 active:scale-95 transition">
+            <i data-lucide="send" class="w-4 h-4"></i>
+          </button>
+        </form>
+      </div>
+    </div>
+
+    <!-- BARRA DE NAVEGAÇÃO INFERIOR FIXA (OCULTA NO LOGIN) -->
+    <nav id="bottom-nav" class="hidden absolute bottom-0 inset-x-0 backdrop-blur-md border-t px-2 py-2 flex items-center justify-around z-20">
+      <button onclick="switchScreen('home')" id="nav-home"
+        class="nav-item flex flex-col items-center gap-1 py-1 px-1.5 rounded-xl text-primary transition">
+        <i data-lucide="home" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold">Início</span>
+      </button>
+
+      <button onclick="openPixTab('transfer')" id="nav-transfer"
+        class="nav-item flex flex-col items-center gap-1 py-1 px-1.5 rounded-xl text-slate-400 hover:text-slate-600 transition">
+        <i data-lucide="send" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold">Pix</span>
+      </button>
+
+      <button onclick="openQRScannerModal()" id="nav-qr"
+        class="nav-item flex flex-col items-center gap-1 py-1 px-1.5 rounded-xl text-slate-400 hover:text-slate-600 transition">
+        <div class="w-11 h-11 -mt-5 rounded-full bg-primary theme-transition text-white shadow-lg flex items-center justify-center ring-4 ring-white">
+          <i data-lucide="qr-code" class="w-5 h-5"></i>
+        </div>
+        <span class="text-[10px] font-bold text-primary">Scanner QR</span>
+      </button>
+
+      <button onclick="openServicesTab('cofrinho')" id="nav-services"
+        class="nav-item flex flex-col items-center gap-1 py-1 px-1.5 rounded-xl text-slate-400 hover:text-slate-600 transition">
+        <i data-lucide="landmark" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold">Banco</span>
+      </button>
+
+      <button onclick="switchScreen('history')" id="nav-history"
+        class="nav-item flex flex-col items-center gap-1 py-1 px-1.5 rounded-xl text-slate-400 hover:text-slate-600 transition">
+        <i data-lucide="file-text" class="w-5 h-5"></i>
+        <span class="text-[10px] font-bold">Extrato</span>
+      </button>
+    </nav>
+
+  </main>
+
+  <!-- Banner de instalação PWA: o texto é adaptado para Android ou iPhone. -->
+  <aside id="install-banner" class="hidden fixed left-3 right-3 z-[60] mx-auto max-w-[390px] bg-slate-900 text-white p-3 rounded-2xl shadow-2xl border border-slate-700" role="status" aria-live="polite">
+    <div class="flex items-center gap-3">
+      <div class="w-10 h-10 rounded-xl bg-primary flex items-center justify-center shrink-0">
+        <i data-lucide="smartphone" class="w-5 h-5" aria-hidden="true"></i>
+      </div>
+      <div class="min-w-0 flex-1">
+        <p class="text-xs font-bold">Instalar Banco Vorcaro</p>
+        <p id="install-help" class="text-[11px] text-slate-300 leading-snug">Adicione o app à tela inicial.</p>
+      </div>
+      <button id="install-app-button" type="button" class="hidden px-3 py-2 rounded-xl bg-primary text-xs font-bold shrink-0">Instalar</button>
+      <button id="dismiss-install-button" type="button" aria-label="Fechar dica de instalação" class="w-9 h-9 rounded-xl text-slate-300 hover:bg-slate-800 flex items-center justify-center shrink-0">
+        <i data-lucide="x" class="w-4 h-4" aria-hidden="true"></i>
+      </button>
+    </div>
+  </aside>
+
+</body>
+</html>

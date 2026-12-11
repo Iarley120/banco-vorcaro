@@ -1,0 +1,111 @@
+/* Variáveis dinâmicas de tema (Nubank, Inter, Itaú) */
+    :root {
+      --primary: #820AD1;
+      --primary-hover: #6d08b0;
+      --primary-light: rgba(130, 10, 209, 0.12);
+      --accent: #820AD1;
+      --header-text: #FFFFFF;
+      --app-bg: #F5F5F5;
+      --card-bg: #FFFFFF;
+      --card-secondary: #F0F1F5;
+      --card-border: transparent;
+      --text-main: #111827;
+      --text-muted: #6B7280;
+    }
+
+    /* Tema Nubank */
+    [data-theme="nubank"] {
+      --primary: #820AD1;
+      --primary-hover: #6c08af;
+      --primary-light: #F3E8FF;
+      --accent: #820AD1;
+      --header-text: #FFFFFF;
+      --app-bg: #F5F5F5;
+      --card-bg: #FFFFFF;
+      --card-secondary: #F0F1F5;
+      --card-border: transparent;
+    }
+
+    /* Tema Banco Inter */
+    [data-theme="inter"] {
+      --primary: #FF7A00;
+      --primary-hover: #e56d00;
+      --primary-light: #FFF3E6;
+      --accent: #FF7A00;
+      --header-text: #FFFFFF;
+      --app-bg: #FFFFFF;
+      --card-bg: #FFFFFF;
+      --card-secondary: #F8FAFC;
+      --card-border: #E5E7EB;
+    }
+
+    /* Tema Itaú */
+    [data-theme="itau"] {
+      --primary: #003399;
+      --primary-hover: #002673;
+      --primary-light: #E6EEFF;
+      --accent: #EC7000;
+      --header-text: #FFFFFF;
+      --app-bg: #F4F6F9;
+      --card-bg: #FFFFFF;
+      --card-secondary: #EDF2F7;
+      --card-border: #E2E8F0;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      transition: background-color 0.3s ease;
+    }
+
+    h1, h2, h3, .font-display {
+      font-family: 'Plus Jakarta Sans', sans-serif;
+    }
+
+    .theme-transition {
+      transition: background-color 0.3s ease, color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .bg-primary { background-color: var(--primary); }
+    .bg-primary-light { background-color: var(--primary-light); }
+    .text-primary { color: var(--primary); }
+    .text-accent { color: var(--accent); }
+    .bg-accent { background-color: var(--accent); }
+    .border-primary { border-color: var(--primary); }
+    .bg-app { background-color: var(--app-bg); }
+    .bg-card {
+      background-color: var(--card-bg);
+      border: 1px solid var(--card-border);
+    }
+    .bg-card-sec { background-color: var(--card-secondary); }
+
+    /* Ocultar barra de rolagem mantendo funcionalidade */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes fadeSlideUp {
+      from {
+        opacity: 0;
+        transform: translateY(8px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .screen-animate {
+      animation: fadeSlideUp 0.25s ease-out forwards;
+    }
+
+    @keyframes pulseDot {
+      0%, 100% { opacity: 0.3; transform: scale(0.85); }
+      50% { opacity: 1; transform: scale(1.1); }
+    }
+    .typing-dot:nth-child(1) { animation: pulseDot 1.2s infinite 0s; }
+    .typing-dot:nth-child(2) { animation: pulseDot 1.2s infinite 0.2s; }
+    .typing-dot:nth-child(3) { animation: pulseDot 1.2s infinite 0.4s; }
