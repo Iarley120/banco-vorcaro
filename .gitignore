@@ -10,3 +10,6 @@ android/local.properties
 .env.local
 .env.*.local
 .DS_Store
+
+.vercel
+.env*
