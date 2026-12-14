@@ -450,7 +450,7 @@ function switchAuthTab(tab, prefillEmail = '') {
     formRegister.classList.remove('hidden');
     formLogin.classList.add('hidden');
     heading.textContent = 'Abra sua conta no Banco Vorcaro';
-    subheading.textContent = 'Preencha seus dados abaixo. Saldo inicial: R$ 0,00.';
+    subheading.textContent = '';
     if (prefillEmail) document.getElementById('register-email').value = prefillEmail;
     checkEmailAvailability();
     evaluatePasswordSecurity();
