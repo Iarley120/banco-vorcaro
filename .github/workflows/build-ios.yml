@@ -2,10 +2,12 @@ name: Build iOS (Simulador)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
 
 jobs:
   build-ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v4
