@@ -1,10 +1,7 @@
-name: Build iOS (IPA sem assinatura)
+name: Build iOS (Simulador)
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   build-ios:
@@ -34,37 +31,27 @@ jobs:
       - name: Sync Capacitor iOS
         run: npx cap sync ios
 
-      - name: Build IPA sem assinatura
+      - name: Build for iOS Simulator
         working-directory: ios/App
         run: |
           xcodebuild \
             -workspace App.xcworkspace \
             -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            -destination 'generic/platform=iOS' \
-            -archivePath "$PWD/build/App.xcarchive" \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            archive
-          mkdir -p build/Payload
-          cp -R build/App.xcarchive/Products/Applications/App.app build/Payload/
-          cd build
-          zip -r ../../../BancoVorcaro-unsigned.ipa Payload
+            build
 
-      - name: Upload IPA artifact
+      - name: Empacotar app do simulador
+        run: |
+          ditto -c -k --sequesterRsrc --keepParent \
+            ios/App/build/Build/Products/Debug-iphonesimulator/App.app \
+            ios-simulator-app.zip
+
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BancoVorcaro-ios-ipa
-          path: BancoVorcaro-unsigned.ipa
-
-      - name: Publicar IPA no GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ios-unsigned-latest
-          name: Banco Vorcaro - IPA sem assinatura
-          body: IPA sem assinatura para instalar via Sideloadly ou AltStore usando o seu Apple ID.
-          files: BancoVorcaro-unsigned.ipa
-          prerelease: true
-          overwrite_files: true
+          name: BancoVorcaro-ios-simulador
+          path: ios-simulator-app.zip
