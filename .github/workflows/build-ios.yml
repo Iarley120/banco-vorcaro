@@ -1,7 +1,12 @@
-name: Build iOS (Simulador)
+name: Build iOS (IPA sem assinatura)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
 
 jobs:
   build-ios:
@@ -31,27 +36,37 @@ jobs:
       - name: Sync Capacitor iOS
         run: npx cap sync ios
 
-      - name: Build for iOS Simulator
+      - name: Build IPA sem assinatura
         working-directory: ios/App
         run: |
           xcodebuild \
             -workspace App.xcworkspace \
             -scheme App \
-            -configuration Debug \
-            -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/App.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
-            build
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive
+          mkdir -p build/Payload
+          cp -R build/App.xcarchive/Products/Applications/App.app build/Payload/
+          cd build
+          zip -r ../../../BancoVorcaro-unsigned.ipa Payload
 
-      - name: Empacotar app do simulador
-        run: |
-          ditto -c -k --sequesterRsrc --keepParent \
-            ios/App/build/Build/Products/Debug-iphonesimulator/App.app \
-            ios-simulator-app.zip
-
-      - name: Upload artifact
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BancoVorcaro-ios-simulador
-          path: ios-simulator-app.zip
+          name: BancoVorcaro-ios-ipa
+          path: BancoVorcaro-unsigned.ipa
+
+      - name: Publicar IPA no GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ios-unsigned-latest
+          name: Banco Vorcaro - IPA sem assinatura
+          body: IPA sem assinatura para instalar via Sideloadly ou AltStore usando o seu Apple ID.
+          files: BancoVorcaro-unsigned.ipa
+          prerelease: true
+          overwrite_files: true
