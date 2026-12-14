@@ -5,6 +5,9 @@ on:
   push:
     branches: [main]
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -50,3 +53,13 @@ jobs:
         with:
           name: BancoVorcaro-debug-apk
           path: dist/BancoVorcaro-debug.apk
+
+      - name: Publicar APK no GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: apk-latest
+          name: Banco Vorcaro - APK mais recente
+          body: APK debug gerado automaticamente pelo GitHub Actions.
+          files: dist/BancoVorcaro-debug.apk
+          prerelease: true
+          overwrite_files: true
