@@ -19,12 +19,13 @@
     "apk:release": "node scripts/build-apk.mjs release",
     "test": "node --test tests/*.test.mjs",
     "test:mobile": "playwright test",
-    "lighthouse": "node scripts/lighthouse.mjs"
+    "audit:lighthouse": "node scripts/lighthouse.mjs"
   },
   "dependencies": {
     "@capacitor/android": "7.6.11",
     "@capacitor/app": "7.1.0",
     "@capacitor/core": "7.6.11",
+    "@capacitor/ios": "7.6.11",
     "@capacitor/splash-screen": "7.0.4",
     "@capacitor/status-bar": "7.0.4",
     "jsqr": "^1.4.0",
