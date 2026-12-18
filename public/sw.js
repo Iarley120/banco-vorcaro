@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vorcaro-v1';
+const CACHE_NAME = 'vorcaro-dev';
 const APP_SHELL = [
   './',
   './index.html',
@@ -23,11 +23,16 @@ self.addEventListener('activate', event => {
   );
 });
 
+self.addEventListener('message', event => {
+  if (event.data?.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
 self.addEventListener('fetch', event => {
   const request = event.request;
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/api/')) return;
 
   event.respondWith(
     caches.match(request).then(cached => {

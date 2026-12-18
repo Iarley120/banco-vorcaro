@@ -122,6 +122,66 @@
   background-color: #1E293B !important;
 }
 
+[data-mode="dark"] .bg-emerald-50,
+[data-mode="dark"] .bg-emerald-100 {
+  background-color: rgba(16, 185, 129, 0.14) !important;
+}
+
+[data-mode="dark"] .bg-rose-50,
+[data-mode="dark"] .bg-rose-100 {
+  background-color: rgba(244, 63, 94, 0.14) !important;
+}
+
+[data-mode="dark"] .bg-amber-50,
+[data-mode="dark"] .bg-sky-50 {
+  background-color: rgba(245, 158, 11, 0.14) !important;
+}
+
+[data-mode="dark"] .text-emerald-700,
+[data-mode="dark"] .text-emerald-600,
+[data-mode="dark"] .text-emerald-800 {
+  color: #6EE7B7 !important;
+}
+
+[data-mode="dark"] .text-rose-700,
+[data-mode="dark"] .text-rose-600,
+[data-mode="dark"] .text-rose-800 {
+  color: #FDA4AF !important;
+}
+
+[data-mode="dark"] .text-amber-800,
+[data-mode="dark"] .text-amber-700 {
+  color: #FCD34D !important;
+}
+
+[data-mode="dark"] .text-sky-800,
+[data-mode="dark"] .text-sky-700 {
+  color: #7DD3FC !important;
+}
+
+[data-mode="dark"] .bg-amber-500,
+[data-mode="dark"] .bg-emerald-500,
+[data-mode="dark"] .bg-rose-500 {
+  color: #0B1120;
+}
+
+[data-mode="dark"] .hover\:bg-slate-50\/80:hover,
+[data-mode="dark"] .hover\:bg-slate-100:hover,
+[data-mode="dark"] .hover\:bg-slate-200:hover,
+[data-mode="dark"] .hover\:bg-rose-50:hover {
+  background-color: rgba(30, 41, 59, 0.85) !important;
+}
+
+[data-mode="dark"] .border-rose-200,
+[data-mode="dark"] .border-amber-200,
+[data-mode="dark"] .border-sky-200 {
+  border-color: #334155 !important;
+}
+
+[data-mode="dark"] .text-white {
+  color: #FFFFFF;
+}
+
 html {
   height: 100%;
   -webkit-text-size-adjust: 100%;
@@ -248,7 +308,10 @@ body, main, section, div {
   -webkit-user-select: none;
 }
 
-input, textarea, #ai-chat-messages {
+input, textarea, #ai-chat-messages, #ai-chat-messages *,
+code, kbd, samp, pre, .font-mono, .selectable, [data-selectable="true"],
+#profile-pix-key, #profile-display-email, #pix-emv-code, #qr-camera-status-text,
+#redeem-modal-product, #redeem-invested, #redeem-earnings, #redeem-current {
   user-select: text;
   -webkit-user-select: text;
 }

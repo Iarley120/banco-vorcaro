@@ -44,3 +44,23 @@ test('ícones dinâmicos usados no JS existem no iconMap', async () => {
     `Ícones usados dinamicamente mas ausentes do iconMap: ${missing.join(', ')}`
   );
 });
+
+test('todo ID consultado pelo app.js existe no HTML (exceto os criados dinamicamente)', async () => {
+  const html = await readFile(`${root}index.html`, 'utf8');
+  const appJs = await readFile(`${root}js/app.js`, 'utf8');
+
+  const htmlIds = new Set([...html.matchAll(/\bid=["']([\w-]+)["']/g)].map(match => match[1]));
+  const usedIds = new Set();
+  for (const match of appJs.matchAll(/getElementById\(\s*['"]([\w-]+)['"]\s*\)/g)) usedIds.add(match[1]);
+  for (const match of appJs.matchAll(/querySelector(?:All)?\(\s*['"]#([\w-]+)/g)) usedIds.add(match[1]);
+
+  // Elementos criados em runtime pelo próprio app (ex.: indicador de digitação da IA).
+  const dynamicIds = new Set(['ai-typing-indicator']);
+
+  const missing = [...usedIds].filter(id => !htmlIds.has(id) && !dynamicIds.has(id));
+  assert.deepEqual(
+    missing,
+    [],
+    `IDs usados no app.js mas ausentes do index.html: ${missing.join(', ')}`
+  );
+});

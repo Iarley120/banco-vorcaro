@@ -1,4 +1,5 @@
 import { readFile, writeFile, readdir, stat } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 const distDir = fileURLToPath(new URL('../dist/', import.meta.url));
@@ -23,10 +24,28 @@ const relativeFiles = allFiles
 
 const shell = ['index.html', 'manifest.webmanifest', ...relativeFiles];
 const uniqueShell = [...new Set(shell)];
+
+// Versão determinística do cache: muda a cada build que altera arquivos do app.
+const hash = createHash('sha256');
+for (const relativeFile of [...uniqueShell].sort()) {
+  hash.update(relativeFile);
+  const fileStat = await stat(`${distDir}${relativeFile}`);
+  hash.update(String(fileStat.size));
+  if (/\.(html|js|css|webmanifest)$/.test(relativeFile)) {
+    hash.update(await readFile(`${distDir}${relativeFile}`));
+  }
+}
+const version = hash.digest('hex').slice(0, 12);
+
 const current = await readFile(swPath, 'utf8');
-const updated = current.replace(
-  /const APP_SHELL = \[[\s\S]*?\];/,
-  `const APP_SHELL = ${JSON.stringify(uniqueShell, null, 2).replace(/\n/g, '\n  ')};`
-);
+const updated = current
+  .replace(
+    /const CACHE_NAME = '[^']*';/,
+    `const CACHE_NAME = 'vorcaro-${version}';`
+  )
+  .replace(
+    /const APP_SHELL = \[[\s\S]*?\];/,
+    `const APP_SHELL = ${JSON.stringify(uniqueShell, null, 2).replace(/\n/g, '\n  ')};`
+  );
 await writeFile(swPath, updated);
-console.log(`Service worker atualizado com ${uniqueShell.length} arquivos.`);
+console.log(`Service worker atualizado: cache vorcaro-${version} com ${uniqueShell.length} arquivos.`);

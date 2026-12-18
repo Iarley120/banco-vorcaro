@@ -151,8 +151,48 @@ function firstName(fullName) {
   return String(fullName || '').trim().split(/\s+/)[0] || '';
 }
 
+// O app informa explicitamente quando não há sessão ativa; undefined mantém
+// compatibilidade com testes e contextos legados que já trazem os dados.
+function hasAccountContext(ctx) {
+  return ctx.isLogged !== false;
+}
+
+function loginRequiredReply() {
+  return 'Para ver os **dados da sua conta**, entre na sua conta primeiro. 🔐\n\n• Na tela inicial, toque em **Entrar** (ou **Criar conta**, se for a primeira vez).\n• Depois volte aqui que eu consulto **saldo**, **extrato**, **Cofrinho** e mais.\n\nEnquanto isso, posso ajudar com dúvidas sobre **Pix**, **Cofrinho**, **Câmbio** ou **segurança**. 💜';
+}
+
+function pixLimitFrom(ctx) {
+  const value = Number(ctx.pixDailyLimitCents ?? ctx.dailyPixLimitCents);
+  return Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
 // --------------------------------------------------------------------------
-// 4) CATÁLOGO DE INTENÇÕES TREINADAS
+// 4b) CONTEXTO DE CONVERSA (memória de intenção anterior)
+// --------------------------------------------------------------------------
+let lastIntent = null;
+let lastIntentTime = 0;
+const INTENT_CONTEXT_WINDOW_MS = 5 * 60 * 1000; // 5 minutos
+
+function setLastIntent(intentId) {
+  lastIntent = intentId;
+  lastIntentTime = Date.now();
+}
+
+function getLastIntent() {
+  if (Date.now() - lastIntentTime > INTENT_CONTEXT_WINDOW_MS) {
+    lastIntent = null;
+    return null;
+  }
+  return lastIntent;
+}
+
+function clearLastIntent() {
+  lastIntent = null;
+  lastIntentTime = 0;
+}
+
+// --------------------------------------------------------------------------
+// 5) CATÁLOGO DE INTENÇÕES TREINADAS
 //    - phrases:   frases exatas (peso 3 — altíssima confiança)
 //    - strong:    palavras decisivas (peso 2 — identificam o produto)
 //    - keywords:  palavras de apoio (peso 1 — dão contexto)
@@ -220,6 +260,7 @@ const intents = [
     strong: ['saldo'],
     keywords: ['conta', 'disponivel', 'total'],
     answer(ctx) {
+      if (!hasAccountContext(ctx)) return loginRequiredReply();
       const fmt = ctx.formatCents || defaultFormatBRL;
       const totalIn = (ctx.transactions || []).filter(tx => tx.type === 'entrada').reduce((t, tx) => t + (Number(tx.amountCents) || 0), 0);
       const totalOut = (ctx.transactions || []).filter(tx => tx.type === 'saida').reduce((t, tx) => t + (Number(tx.amountCents) || 0), 0);
@@ -599,6 +640,7 @@ function matchVorcaroIntent(question) {
   if (!best || bestScore < MIN_SCORE) {
     return { intent: getFallbackIntent(), score: bestScore, normalized: normalizedAfterVocab };
   }
+  setLastIntent(best.id);
   return { intent: best, score: bestScore, normalized: normalizedAfterVocab };
 }
 
@@ -642,4 +684,8 @@ function getVorcaroTrainingStats() {
   );
 }
 
-export { answerVorcaroQuestion, matchVorcaroIntent, getVorcaroTrainingStats };
+function clearVorcaroIntentContext() {
+  clearLastIntent();
+}
+
+export { answerVorcaroQuestion, matchVorcaroIntent, getVorcaroTrainingStats, clearVorcaroIntentContext };

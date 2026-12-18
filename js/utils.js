@@ -44,8 +44,11 @@ export function parseAmountToCents(value) {
   return Math.round(parsed * 100);
 }
 
-export function convertForeignToBrlCents(foreignCents, quoteCents) {
-  return Math.round((foreignCents * quoteCents) / 100);
+export function convertForeignToBrlCents(foreignCents, quoteCents, side = 'estimate') {
+  const value = (foreignCents * quoteCents) / 100;
+  if (side === 'buy' || side === 'comprar') return Math.ceil(value);
+  if (side === 'sell' || side === 'vender') return Math.floor(value);
+  return Math.round(value);
 }
 
 export function isValidEmail(value) {

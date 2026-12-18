@@ -11,9 +11,12 @@ import {
   ArrowUpCircle,
   ArrowUpRight,
   BatteryFull,
+  Bell,
   Bot,
   Briefcase,
   Bus,
+  Calculator,
+  Calendar,
   Camera,
   Check,
   CheckCircle2,
@@ -21,6 +24,7 @@ import {
   ChevronRight,
   ClipboardPaste,
   Copy,
+  Download,
   Eye,
   EyeOff,
   FileText,
@@ -34,6 +38,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  Mic,
   Moon,
   Package,
   Plus,
@@ -51,6 +56,8 @@ import {
   Sun,
   Tag,
   Target,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   TrendingUp,
   User,
@@ -79,7 +86,47 @@ import {
   evaluatePasswordStrength,
 } from './utils.js';
 import { buildPixPayload, parsePixPayload } from './pix.js';
-import { answerVorcaroQuestion } from './ai-knowledge.js';
+import {
+  INVESTMENT_PRODUCTS,
+  INVESTMENT_BANKS,
+  getInvestmentProductsByBank,
+  getInvestmentBank,
+  calculateInvestmentGrowth,
+  calculateInstallmentCents,
+} from './finance.js';
+import { fetchExchangeQuotes } from './exchange.js';
+import {
+  summarizeMonth,
+  filterTransactions,
+  groupTransactionsByMonth,
+  transactionsToCsv,
+  buildFinancialAlerts,
+  formatMonthLabel,
+} from './insights.js';
+import {
+  simulateCompoundInterest,
+  simulateLoan,
+  projectRetirement,
+  compareInvestmentProducts,
+} from './simulators.js';
+import { VorcaroAIAssistant } from './ai-assistant.js';
+import { containsSensitiveAIData } from './ai-contract.js';
+import { createVorcaroFallbackRegistrar } from './ai-learning.js';
+import { clearVorcaroIntentContext } from './ai-knowledge.js';
+import {
+  callSupabaseRpc,
+  fetchRemoteAccount,
+  getSupabaseConfigError,
+  getSupabaseSession,
+  isSupabaseConfigured,
+  onSupabaseAuthStateChange,
+  requestPasswordRecovery,
+  signInWithSupabase,
+  signOutFromSupabase,
+  signUpWithSupabase,
+  updateRemoteProfile,
+  updateSupabaseEmail,
+} from './database.js';
 
 const iconMap = {
   AlertCircle,
@@ -91,9 +138,12 @@ const iconMap = {
   ArrowUpCircle,
   ArrowUpRight,
   BatteryFull,
+  Bell,
   Bot,
   Briefcase,
   Bus,
+  Calculator,
+  Calendar,
   Camera,
   Check,
   CheckCircle2,
@@ -101,6 +151,7 @@ const iconMap = {
   ChevronRight,
   ClipboardPaste,
   Copy,
+  Download,
   Eye,
   EyeOff,
   FileText,
@@ -114,6 +165,7 @@ const iconMap = {
   Lock,
   LogOut,
   Mail,
+  Mic,
   Moon,
   Package,
   Plus,
@@ -131,6 +183,8 @@ const iconMap = {
   Sun,
   Tag,
   Target,
+  ThumbsDown,
+  ThumbsUp,
   Trash2,
   TrendingUp,
   User,
@@ -146,6 +200,46 @@ const iconMap = {
 const STORAGE_KEY = 'banco_vorcaro_accounts_v3';
 const LEGACY_STORAGE_KEY = 'banco_vorcaro_accounts_v2';
 const AI_PROXY_URL = String(import.meta.env?.VITE_AI_PROXY_URL || '').trim();
+
+const AI_SCREEN_LABELS = {
+  home: 'Início',
+  extrato: 'Extrato',
+  pix: 'Pix',
+  cofrinho: 'Cofrinho',
+  cambio: 'Câmbio',
+  cartao: 'Cartão',
+  boletos: 'Boletos',
+  emprestimo: 'Empréstimo',
+  seguros: 'Seguros',
+  metas: 'Metas',
+  perfil: 'Perfil',
+  instalar: 'Instalar app',
+  investimentos: 'Investimentos',
+  simuladores: 'Simuladores',
+};
+
+// Orquestrador da IA: histórico, segurança, modo online e contingência local.
+const registerVorcaroFallbackQuestion = createVorcaroFallbackRegistrar();
+const vorcaroAI = new VorcaroAIAssistant({
+  proxyUrl: AI_PROXY_URL,
+  getAuthToken: async () => {
+    try {
+      const session = await getSupabaseSession();
+      return session?.access_token || '';
+    } catch {
+      return '';
+    }
+  },
+  onError: () => console.warn('[Vorcaro IA] IA online indisponível — respondendo com a base local.'),
+  onFallback: async question => {
+    try {
+      await registerVorcaroFallbackQuestion(question);
+    } catch {
+      // Não expõe detalhes do erro nem interrompe o atendimento por telemetria.
+      console.warn('[Vorcaro IA] Não foi possível registrar a pergunta para treinamento.');
+    }
+  },
+});
 
 const THEMES = {
   nubank: { bg: 'bg-[#820AD1]', badge: 'Vorcaro • Estilo Nu', tag: 'Vorcaro • Nu' },
@@ -168,15 +262,26 @@ let currentScreen = 'login';
 let currentAuthTab = 'login';
 let isBalanceHidden = false;
 let historyFilter = 'todas';
+let historyPeriod = 'tudo';
+let historyVisibleCount = 10;
+let monthlyBudgetCents = 0;
+let activeAIResponse = null;
+let aiVoiceRecognition = null;
 let selectedType = 'entrada';
 let selectedCategory = 'Salário';
 let isSavedAccountsOpen = true;
 let isAITyping = false;
-let accounts = {};
 let userProfile = { name: '', email: '', photoUrl: '', pixDailyLimitCents: 500000 };
 let transactions = [];
 let goals = [];
+let investments = [];
+let loans = [];
+let installments = [];
+let insurances = [];
+let cashbacks = [];
 let bankingState = getDefaultBankingState();
+let legacyAccountsDetected = false;
+let isFinancialOperationRunning = false;
 let deferredInstallPrompt = null;
 
 // Estado do Scanner QR Code
@@ -190,13 +295,17 @@ const DEFAULT_PIX_DAILY_LIMIT_CENTS = 500000;
 
 function getDefaultBankingState() {
   return {
+    balanceCents: 0,
     cofrinhoBalanceCents: 0,
     cofrinhoEarnedCents: 0,
+    cofrinhoUpdatedAt: null,
+    cdiAnnualRate: 0.10,
     walletUSDCents: 0,
     walletEURCents: 0,
     quoteUSDCents: 545,
     quoteEURCents: 590,
     cardInvoiceCents: 0,
+    loanLimitCents: 500000,
   };
 }
 
@@ -248,6 +357,11 @@ function normalizeBankingState(state) {
     return Number.isFinite(legacy) ? Math.round(legacy * 100) : base[key];
   };
   return {
+    ...base,
+    balanceCents: Number.isFinite(state.balanceCents) ? Math.round(state.balanceCents) : 0,
+    cofrinhoUpdatedAt: state.cofrinhoUpdatedAt || null,
+    cdiAnnualRate: Number(state.cdiAnnualRate) || base.cdiAnnualRate,
+    loanLimitCents: Number(state.loanLimitCents) || base.loanLimitCents,
     cofrinhoBalanceCents: pick('cofrinhoBalanceCents', 'cofrinhoBalance'),
     cofrinhoEarnedCents: pick('cofrinhoEarnedCents', 'cofrinhoEarned'),
     walletUSDCents: pick('walletUSDCents', 'walletUSD'),
@@ -277,92 +391,31 @@ function normalizeAccount(account) {
   };
 }
 
-function loadAccountsMap() {
+function detectLegacyAccounts() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
-    const parsed = raw ? JSON.parse(raw) : null;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    return Object.fromEntries(
-      Object.entries(parsed).map(([email, account]) => [String(email).toLowerCase(), normalizeAccount(account)])
-    );
-  } catch {
-    return {};
-  }
-}
-
-function saveAccountsMap(accountsMap) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(accountsMap));
+    const found = Boolean(localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY));
+    // Não lê nem envia senhas antigas: o cadastro precisa ser refeito no Supabase Auth.
+    localStorage.removeItem(STORAGE_KEY);
     localStorage.removeItem(LEGACY_STORAGE_KEY);
-    return true;
+    return found;
   } catch {
-    showToast('Não foi possível salvar no armazenamento local.', true);
     return false;
   }
 }
 
-function getCurrentAccount() {
-  const emailKey = userProfile.email.toLowerCase().trim();
-  return accounts[emailKey] || null;
-}
-
-function persistCurrentUserData() {
-  const account = getCurrentAccount();
-  if (!account) return false;
-  account.name = userProfile.name;
-  account.photoUrl = userProfile.photoUrl || '';
-  account.pixDailyLimitCents = userProfile.pixDailyLimitCents || DEFAULT_PIX_DAILY_LIMIT_CENTS;
-  account.displayMode = currentDisplayMode;
-  account.theme = currentTheme;
-  account.transactions = transactions;
-  account.goals = goals;
-  account.bankingState = bankingState;
-  return saveAccountsMap(accounts);
-}
-
-async function hashPassword(password, salt) {
-  const data = new TextEncoder().encode(`${salt}:${password}`);
-  const digest = await crypto.subtle.digest('SHA-256', data);
-  return Array.from(new Uint8Array(digest)).map(byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-function createSalt() {
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes).map(byte => byte.toString(16).padStart(2, '0')).join('');
-}
-
-async function migrateLegacyPasswords() {
-  let changed = false;
-  for (const account of Object.values(accounts)) {
-    if (!account.passwordHash && typeof account.password === 'string' && account.password) {
-      try {
-        const salt = createSalt();
-        account.passwordHash = await hashPassword(account.password, salt);
-        account.passwordSalt = salt;
-        delete account.password;
-        changed = true;
-      } catch {
-        showToast('Não foi possível proteger uma senha salva neste ambiente.', true);
-      }
-    }
+async function persistCurrentUserData() {
+  if (!userProfile.email || !isSupabaseConfigured) return false;
+  try {
+    await updateRemoteProfile({
+      ...userProfile,
+      theme: currentTheme,
+      displayMode: currentDisplayMode,
+    });
+    return true;
+  } catch (error) {
+    showToast(error.message || 'Não foi possível salvar o perfil.', true);
+    return false;
   }
-  if (changed) saveAccountsMap(accounts);
-}
-
-async function verifyPassword(account, password) {
-  if (!account) return false;
-  if (account.passwordHash) {
-    try {
-      const hash = await hashPassword(password, account.passwordSalt || '');
-      return hash === account.passwordHash;
-    } catch {
-      showToast('Não foi possível validar a senha neste ambiente.', true);
-      return false;
-    }
-  }
-  if (typeof account.password === 'string') return account.password === password;
-  return false;
 }
 
 function showToast(message, isError = false) {
@@ -397,25 +450,31 @@ function getCategoryIcon(categoryName) {
 }
 
 function getCurrentBalanceCents() {
-  return transactions.reduce((total, tx) => (
-    tx.type === 'entrada' ? total + toCents(tx.amountCents) : total - toCents(tx.amountCents)
-  ), 0);
+  return toCents(bankingState.balanceCents);
 }
 
 function createTransactionId() {
-  return `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function addTransaction({ title, amountCents, type, category = 'Outros' }) {
-  const now = new Date();
-  transactions.unshift({
-    id: createTransactionId(),
-    title,
-    amountCents,
-    type,
-    category,
-    createdAt: now.toISOString(),
-    date: formatDateTimeBR(now),
+async function runFinancialRpc(name, args = {}) {
+  if (isFinancialOperationRunning) throw new Error('Aguarde a operação anterior terminar.');
+  isFinancialOperationRunning = true;
+  try {
+    const result = await callSupabaseRpc(name, args);
+    await refreshRemoteAccount();
+    return result;
+  } finally {
+    isFinancialOperationRunning = false;
+  }
+}
+
+async function addTransaction({ title, amountCents, type, category = 'Outros' }) {
+  return runFinancialRpc('registrar_transacao', {
+    p_titulo: title,
+    p_valor_centavos: amountCents,
+    p_tipo: type,
+    p_categoria: category,
   });
 }
 
@@ -534,14 +593,11 @@ function checkEmailAvailability() {
     return false;
   }
 
-  const exists = Boolean(accounts[email]);
   renderEmailStatus({
-    available: !exists,
-    message: exists ? 'E-mail já cadastrado no Vorcaro!' : 'E-mail disponível para abertura de conta',
-    actionLabel: exists ? 'Ir para Entrar' : '',
-    onAction: exists ? () => switchAuthTab('login', email) : null,
+    available: true,
+    message: 'Formato válido. A disponibilidade será confirmada pelo Supabase Auth.',
   });
-  return exists;
+  return false;
 }
 
 function checkPasswordMatch() {
@@ -628,72 +684,48 @@ async function handleRegister(event) {
   clearAuthFeedback();
 
   const name = document.getElementById('register-name').value.trim();
-  const emailRaw = document.getElementById('register-email').value.trim();
-  const emailKey = emailRaw.toLowerCase();
+  const email = document.getElementById('register-email').value.trim().toLowerCase();
   const password = document.getElementById('register-password').value;
-  const confirmPasswordEl = document.getElementById('register-confirm-password');
-  const confirmPassword = confirmPasswordEl ? confirmPasswordEl.value : password;
+  const confirmPassword = document.getElementById('register-confirm-password')?.value || '';
 
   if (!isValidName(name)) {
     showAuthFeedback('Digite seu nome completo (mínimo 3 letras).', 'error');
     return;
   }
-  if (!isValidEmail(emailRaw)) {
+  if (!isValidEmail(email)) {
     showAuthFeedback('Informe um e-mail válido, como nome@dominio.com.', 'error');
     return;
   }
   if (evaluatePasswordStrength(password) !== 'strong') {
-    const strength = evaluatePasswordStrength(password);
-    const levelName = strength === 'medium' ? 'Amarelo (Mediano)' : 'Vermelho (Fraco)';
-    showAuthFeedback(
-      `A senha está em ${levelName}. Só é permitido concluir o cadastro quando a senha estiver em Verde (Seguro): 8+ caracteres, maiúscula, número e símbolo.`,
-      'error'
-    );
-    showToast(`Senha em ${levelName}! Deixe em Verde (Seguro) para concluir.`, true);
+    showAuthFeedback('Use uma senha segura: 8+ caracteres, maiúscula, número e símbolo.', 'error');
     return;
   }
   if (password !== confirmPassword) {
     checkPasswordMatch();
     showAuthFeedback('A confirmação de senha não corresponde à senha digitada.', 'error');
-    showToast('As senhas precisam ser iguais!', true);
-    return;
-  }
-  if (accounts[emailKey]) {
-    showAuthFeedback(
-      'Este e-mail já está cadastrado no Banco Vorcaro. Faça login ou use outro e-mail.',
-      'warning',
-      'Ir para a aba Entrar com este e-mail',
-      () => switchAuthTab('login', emailRaw)
-    );
-    showToast('Este e-mail já possui cadastro!', true);
     return;
   }
 
+  const submitButton = document.getElementById('btn-submit-register');
+  if (submitButton) submitButton.disabled = true;
   try {
-    const salt = createSalt();
-    const passwordHash = await hashPassword(password, salt);
-    accounts[emailKey] = {
-      name,
-      email: emailRaw,
-      passwordHash,
-      passwordSalt: salt,
-      theme: currentTheme,
-      transactions: [],
-      goals: getDefaultGoals(),
-      bankingState: getDefaultBankingState(),
-      createdAt: new Date().toISOString(),
-    };
-    if (!saveAccountsMap(accounts)) return;
-    renderSavedAccountsList();
+    const result = await signUpWithSupabase({ name, email, password });
     document.getElementById('register-form').reset();
-    document.getElementById('email-availability-status').classList.add('hidden');
     document.getElementById('password-strength-box')?.classList.add('hidden');
     document.getElementById('password-match-status')?.classList.add('hidden');
-    document.getElementById('btn-submit-register')?.classList.remove('opacity-60');
-    await loadUserSession(accounts[emailKey]);
-    showToast(`Conta Banco Vorcaro aberta! Bem-vindo(a), ${name.split(' ')[0]}!`);
-  } catch {
-    showAuthFeedback('Não foi possível criar a conta neste ambiente. Tente novamente.', 'error');
+    if (result.session) {
+      await loadUserSession(await fetchRemoteAccount());
+      showToast(`Conta aberta! Bem-vindo(a), ${name.split(' ')[0]}!`);
+    } else {
+      switchAuthTab('login', email);
+      showAuthFeedback('Cadastro criado. Confirme o e-mail enviado pelo Supabase e depois entre na sua conta.', 'warning');
+    }
+  } catch (error) {
+    showAuthFeedback(error.message || 'Não foi possível criar a conta. Tente novamente.', 'error');
+  } finally {
+    if (submitButton) submitButton.disabled = false;
+    document.getElementById('register-password').value = '';
+    document.getElementById('register-confirm-password').value = '';
   }
 }
 
@@ -701,11 +733,9 @@ async function handleLogin(event) {
   event.preventDefault();
   clearAuthFeedback();
 
-  const emailRaw = document.getElementById('login-email').value.trim();
-  const emailKey = emailRaw.toLowerCase();
+  const email = document.getElementById('login-email').value.trim().toLowerCase();
   const password = document.getElementById('login-password').value;
-
-  if (!isValidEmail(emailRaw)) {
+  if (!isValidEmail(email)) {
     showAuthFeedback('Informe um e-mail válido para entrar.', 'error');
     return;
   }
@@ -714,62 +744,83 @@ async function handleLogin(event) {
     return;
   }
 
-  const account = accounts[emailKey];
-  if (!account) {
-    showAuthFeedback(
-      'E-mail não encontrado no Banco Vorcaro. Abra uma conta primeiro.',
-      'error',
-      'Criar conta com este e-mail agora',
-      () => switchAuthTab('register', emailRaw)
-    );
-    showToast('E-mail não encontrado neste dispositivo.', true);
-    return;
+  const submitButton = event.submitter || document.querySelector('#login-form button[type="submit"]');
+  if (submitButton) submitButton.disabled = true;
+  try {
+    await signInWithSupabase({ email, password });
+    const account = await fetchRemoteAccount();
+    await loadUserSession(account);
+    showToast(`Bem-vindo(a), ${account.name.split(' ')[0]}!`);
+  } catch (error) {
+    showAuthFeedback(error.message || 'Não foi possível entrar. Tente novamente.', 'error');
+  } finally {
+    document.getElementById('login-password').value = '';
+    if (submitButton) submitButton.disabled = false;
   }
-
-  const valid = await verifyPassword(account, password);
-  if (!valid) {
-    showAuthFeedback('Senha incorreta. Verifique sua senha e tente novamente.', 'error');
-    showToast('Senha incorreta.', true);
-    return;
-  }
-
-  if (!account.passwordHash && typeof account.password === 'string') {
-    try {
-      const salt = createSalt();
-      account.passwordHash = await hashPassword(account.password, salt);
-      account.passwordSalt = salt;
-      delete account.password;
-      saveAccountsMap(accounts);
-    } catch {
-      // Mantém a conta acessível mesmo se o ambiente não suportar Web Crypto.
-    }
-  }
-
-  document.getElementById('login-password').value = '';
-  await loadUserSession(account);
-  showToast(`Bem-vindo(a) ao Banco Vorcaro, ${account.name.split(' ')[0]}!`);
 }
 
-async function loadUserSession(account) {
+async function handlePasswordRecovery() {
+  const email = document.getElementById('login-email').value.trim().toLowerCase();
+  if (!isValidEmail(email)) {
+    showAuthFeedback('Digite seu e-mail no campo acima e toque novamente em “Esqueci minha senha”.', 'warning');
+    return;
+  }
+  try {
+    await requestPasswordRecovery(email);
+    showAuthFeedback('Se o e-mail estiver cadastrado, você receberá um link seguro para redefinir a senha.', 'warning');
+  } catch (error) {
+    showAuthFeedback(error.message || 'Não foi possível solicitar a recuperação.', 'error');
+  }
+}
+
+function applyRemoteAccount(account) {
   userProfile = {
+    id: account.id,
     name: account.name,
     email: account.email,
     photoUrl: account.photoUrl || '',
     pixDailyLimitCents: account.pixDailyLimitCents || DEFAULT_PIX_DAILY_LIMIT_CENTS,
   };
-  transactions = account.transactions.map(tx => ({ ...tx }));
-  goals = account.goals.map(goal => ({ ...goal }));
+  transactions = (account.transactions || []).map(tx => ({ ...tx }));
+  goals = (account.goals || []).map(goal => ({ ...goal }));
+  investments = (account.investments || []).map(item => ({ ...item }));
+  loans = (account.loans || []).map(item => ({ ...item }));
+  installments = (account.installments || []).map(item => ({ ...item }));
+  insurances = (account.insurances || []).map(item => ({ ...item }));
+  cashbacks = (account.cashbacks || []).map(item => ({ ...item }));
   bankingState = normalizeBankingState(account.bankingState);
-  if (account.theme) setTheme(account.theme, false);
-  setDisplayMode(account.displayMode || 'light', false);
+}
 
-  syncProfileUI();
+function renderFinancialUI() {
   syncBankingUI();
   updateSummaryUI();
   updatePixLimitUI();
   renderGoals();
   renderRecentTransactions();
   renderHistory();
+  renderInvestments();
+  renderLoans();
+  renderInsurances();
+  renderCashbacks();
+  renderInstallments();
+}
+
+async function refreshRemoteAccount() {
+  const account = await fetchRemoteAccount();
+  applyRemoteAccount(account);
+  renderFinancialUI();
+  return account;
+}
+
+async function loadUserSession(account) {
+  clearTimeout(updateExchangeQuotes._timeout);
+  exchangeQuotesDirty = false;
+  applyRemoteAccount(account);
+  loadMonthlyBudget();
+  if (account.theme) setTheme(account.theme, false);
+  setDisplayMode(account.displayMode || 'light', false);
+  syncProfileUI();
+  renderFinancialUI();
 
   document.getElementById('screen-login').classList.add('hidden');
   document.getElementById('screens-container').classList.remove('hidden');
@@ -778,15 +829,32 @@ async function loadUserSession(account) {
   switchScreen('home', { replaceHistory: true });
 }
 
-function logout() {
-  flushPendingPersist();
+async function logout() {
+  clearTimeout(persistDebounceTimeout);
+  try {
+    if (isSupabaseConfigured) await signOutFromSupabase();
+  } catch (error) {
+    showToast(error.message || 'Não foi possível encerrar a sessão remota.', true);
+    return;
+  }
   userProfile = { name: '', email: '', photoUrl: '', pixDailyLimitCents: DEFAULT_PIX_DAILY_LIMIT_CENTS };
   transactions = [];
   goals = [];
+  investments = [];
+  loans = [];
+  installments = [];
+  insurances = [];
+  cashbacks = [];
   bankingState = getDefaultBankingState();
+  monthlyBudgetCents = 0;
+  activeAIResponse = null;
+  clearTimeout(updateExchangeQuotes._timeout);
+  exchangeQuotesDirty = false;
 
   closeQRScannerModal();
   toggleAIChat(false);
+  resetAIChatUI();
+  clearVorcaroIntentContext();
   document.getElementById('screens-container').classList.add('hidden');
   document.getElementById('bottom-nav').classList.add('hidden');
   document.getElementById('floating-ai-btn').classList.add('hidden');
@@ -808,51 +876,28 @@ function toggleSavedAccountsList() {
 }
 
 function renderSavedAccountsList() {
-  const list = Object.values(accounts);
   const countEl = document.getElementById('saved-accounts-count');
   const panel = document.getElementById('saved-accounts-panel');
-  countEl.textContent = list.length;
+  if (countEl) countEl.textContent = '0';
+  if (!panel) return;
   panel.textContent = '';
-
-  if (list.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'p-3 rounded-xl bg-white/70 border border-dashed border-slate-200 text-center';
-    const text = document.createElement('p');
-    text.className = 'text-[11px] text-slate-500';
-    text.textContent = 'Nenhuma conta cadastrada ainda. Use a aba Criar conta acima.';
-    empty.appendChild(text);
-    panel.appendChild(empty);
-    return;
-  }
-
-  list.forEach(account => {
-    const row = document.createElement('div');
-    row.className = 'p-2.5 rounded-xl bg-white border border-slate-200/80 flex items-center justify-between gap-2 shadow-2xs';
-
-    const left = document.createElement('div');
-    left.className = 'flex items-center gap-2.5 min-w-0';
-    const avatar = document.createElement('div');
-    avatar.className = 'w-7 h-7 rounded-full bg-primary-light text-primary text-[11px] font-bold flex items-center justify-center shrink-0';
-    avatar.textContent = getInitials(account.name);
-    const info = document.createElement('div');
-    info.className = 'min-w-0';
-    const nameEl = document.createElement('p');
-    nameEl.className = 'text-xs font-bold text-slate-800 truncate';
-    nameEl.textContent = account.name;
-    const emailEl = document.createElement('p');
-    emailEl.className = 'text-[10px] text-slate-500 truncate';
-    emailEl.textContent = account.email;
-    info.append(nameEl, emailEl);
-    left.append(avatar, info);
-
+  const empty = document.createElement('div');
+  empty.className = 'p-3 rounded-xl bg-white/70 border border-dashed border-slate-200 text-center space-y-2';
+  const text = document.createElement('p');
+  text.className = 'text-[11px] text-slate-500';
+  text.textContent = legacyAccountsDetected
+    ? 'Encontramos uma conta antiga neste aparelho. Por segurança, cadastre-se novamente; senhas antigas não foram lidas nem enviadas.'
+    : 'As contas agora são protegidas pelo Supabase Auth. Entre ou crie uma conta acima.';
+  empty.appendChild(text);
+  if (legacyAccountsDetected) {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'px-2.5 py-1 rounded-lg bg-primary-light text-primary text-[11px] font-bold hover:opacity-80 shrink-0 transition';
-    button.textContent = 'Preencher';
-    button.addEventListener('click', () => quickFillLogin(account.email));
-    row.append(left, button);
-    panel.appendChild(row);
-  });
+    button.className = 'text-primary underline font-bold text-[11px]';
+    button.textContent = 'Cadastrar novamente';
+    button.addEventListener('click', () => switchAuthTab('register'));
+    empty.appendChild(button);
+  }
+  panel.appendChild(empty);
 }
 
 function quickFillLogin(email) {
@@ -1031,6 +1076,10 @@ function setDisplayMode(mode, shouldPersist = true) {
     persistCurrentUserData();
     showToast(currentDisplayMode === 'dark' ? 'Modo Escuro ativado nas configurações!' : 'Modo Claro ativado nas configurações!');
   }
+  const metaThemeColor = document.querySelector('meta[name="theme-color"]');
+  if (metaThemeColor) {
+    metaThemeColor.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--primary').trim() || '#820AD1');
+  }
   renderIcons();
 }
 
@@ -1051,18 +1100,82 @@ function openPixTab(tabName) {
 // ==========================================
 // SCANNER QR CODE
 // ==========================================
+const modalReturnFocus = new Map();
+
+function rememberModalTrigger(modalId) {
+  const active = document.activeElement;
+  if (active && active !== document.body && !active.closest?.(`#${modalId}`)) {
+    modalReturnFocus.set(modalId, active);
+  }
+}
+
+function restoreModalFocus(modalId) {
+  const element = modalReturnFocus.get(modalId);
+  modalReturnFocus.delete(modalId);
+  if (element && document.contains(element)) {
+    try {
+      element.focus({ preventScroll: true });
+    } catch {
+      element.focus();
+    }
+  }
+}
+
+function getOpenModalElement() {
+  return ['ai-chat-modal', 'qr-scanner-modal', 'investment-redeem-modal']
+    .map(id => document.getElementById(id))
+    .find(el => el && !el.classList.contains('hidden')) || null;
+}
+
+function closeModalById(modalId) {
+  if (modalId === 'ai-chat-modal') toggleAIChat(false);
+  else if (modalId === 'qr-scanner-modal') closeQRScannerModal();
+  else if (modalId === 'investment-redeem-modal') closeInvestmentRedeemModal();
+}
+
+function setupAccessibility() {
+  document.addEventListener('keydown', event => {
+    const modal = getOpenModalElement();
+    if (!modal) return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeModalById(modal.id);
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const focusable = [...modal.querySelectorAll('button:not([disabled]), [href], input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+      .filter(el => el.getClientRects().length > 0);
+    if (!focusable.length) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (event.shiftKey && (document.activeElement === first || !modal.contains(document.activeElement))) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+}
+
 function openQRScannerModal() {
   const modal = document.getElementById('qr-scanner-modal');
   if (!modal) return;
+  rememberModalTrigger('qr-scanner-modal');
   modal.classList.remove('hidden');
+  modal.setAttribute('aria-hidden', 'false');
   renderIcons();
   startRealCameraScan(false);
 }
 
 function closeQRScannerModal() {
+  const modal = document.getElementById('qr-scanner-modal');
+  const wasOpen = Boolean(modal && !modal.classList.contains('hidden'));
   qrSessionToken += 1;
   stopRealCameraScan();
   document.getElementById('qr-scanner-modal')?.classList.add('hidden');
+  modal?.setAttribute('aria-hidden', 'true');
+  if (wasOpen) restoreModalFocus('qr-scanner-modal');
 }
 
 function parseAndApplyScannedQR(rawCode) {
@@ -1291,65 +1404,36 @@ function fillSamplePixCode() {
   showToast('Código Pix Copia e Cola de exemplo preenchido!');
 }
 
-function handlePixCopiaCola(event) {
+async function handlePixCopiaCola(event) {
   event.preventDefault();
   const code = document.getElementById('pix-emv-code').value.trim();
   const recipient = document.getElementById('pix-cc-recipient').value.trim();
   const amountCents = parseAmountToCents(document.getElementById('pix-cc-amount').value);
+  if (!code || !recipient) return showToast('Preencha o código Pix e o recebedor.', true);
+  if (!Number.isFinite(amountCents) || amountCents <= 0) return showToast('Digite um valor válido maior que zero.', true);
 
-  if (!code || !recipient) {
-    showToast('Preencha o código Pix e o recebedor.', true);
-    return;
-  }
-  if (!Number.isFinite(amountCents) || amountCents <= 0) {
-    showToast('Digite um valor válido maior que zero.', true);
-    return;
-  }
-
-  // Valida o BR Code e, se houver valor embutido, usa o valor do código.
   const parsed = parsePixPayload(code);
-  let finalCents = amountCents;
-  if (parsed.valid && parsed.amountCents > 0) finalCents = parsed.amountCents;
-
-  if (finalCents > getCurrentBalanceCents()) {
-    showToast('Saldo insuficiente para pagar este Pix Copia e Cola.', true);
-    return;
+  const finalCents = parsed.valid && parsed.amountCents > 0 ? parsed.amountCents : amountCents;
+  try {
+    await addTransaction({
+      title: `Pix QR / Copia e Cola: ${recipient}`,
+      amountCents: finalCents,
+      type: 'saida',
+      category: 'Transferência',
+    });
+    const now = new Date();
+    document.getElementById('receipt-amount').textContent = formatCents(finalCents);
+    document.getElementById('receipt-recipient').textContent = recipient;
+    document.getElementById('receipt-key').textContent = parsed.valid ? 'Pix Copia e Cola (BR Code validado)' : 'Pix Copia e Cola / EMV';
+    document.getElementById('receipt-date').textContent = formatDateTimeBR(now);
+    document.getElementById('transfer-receipt').classList.remove('hidden');
+    document.getElementById('pix-emv-code').value = '';
+    document.getElementById('pix-cc-amount').value = '';
+    document.getElementById('pix-cc-info')?.classList.add('hidden');
+    showToast(`Pix Copia e Cola de ${formatCents(finalCents)} pago!`);
+  } catch (error) {
+    showToast(error.message, true);
   }
-  if (finalCents + getUsedPixTodayCents() > (userProfile.pixDailyLimitCents || DEFAULT_PIX_DAILY_LIMIT_CENTS)) {
-    showToast('Pagamento excede seu limite diário Pix. Ajuste em Perfil > Limite Diário Pix.', true);
-    return;
-  }
-
-  const now = new Date();
-  const dateLabel = formatDateTimeBR(now);
-  transactions.unshift({
-    id: createTransactionId(),
-    title: `Pix QR / Copia e Cola: ${recipient}`,
-    amountCents: finalCents,
-    type: 'saida',
-    category: 'Transferência',
-    createdAt: now.toISOString(),
-    date: dateLabel,
-  });
-
-  document.getElementById('receipt-amount').textContent = formatCents(finalCents);
-  document.getElementById('receipt-recipient').textContent = recipient;
-  document.getElementById('receipt-key').textContent = parsed.valid ? 'Pix Copia e Cola (BR Code validado)' : 'Pix Copia e Cola / EMV';
-  document.getElementById('receipt-date').textContent = dateLabel;
-  document.getElementById('transfer-receipt').classList.remove('hidden');
-
-  document.getElementById('pix-emv-code').value = '';
-  document.getElementById('pix-cc-amount').value = '';
-  document.getElementById('pix-cc-info')?.classList.add('hidden');
-
-  persistCurrentUserData();
-  updateSummaryUI();
-  updateTransferBalanceUI();
-  updatePixLimitUI();
-  renderRecentTransactions();
-  renderHistory();
-  renderIcons();
-  showToast(`Pix Copia e Cola de ${formatCents(finalCents)} pago!`);
 }
 
 // ==========================================
@@ -1400,27 +1484,20 @@ async function copyGeneratedPixPayload() {
   await copyTextToClipboard(payload, 'Código Pix Copia e Cola de cobrança copiado!');
 }
 
-function simulateReceiveChargePix() {
+async function simulateReceiveChargePix() {
   const amountCents = parseAmountToCents(document.getElementById('pix-charge-amount')?.value || '');
   const receivedCents = Number.isFinite(amountCents) && amountCents > 0 ? amountCents : 5000;
-
-  const now = new Date();
-  transactions.unshift({
-    id: createTransactionId(),
-    title: 'Pix Recebido via QR Code',
-    amountCents: receivedCents,
-    type: 'entrada',
-    category: 'Transferência',
-    createdAt: now.toISOString(),
-    date: formatDateTimeBR(now),
-  });
-
-  persistCurrentUserData();
-  updateSummaryUI();
-  updateTransferBalanceUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`Você recebeu ${formatCents(receivedCents)} via QR Code Pix!`);
+  try {
+    await addTransaction({
+      title: 'Pix Recebido via QR Code',
+      amountCents: receivedCents,
+      type: 'entrada',
+      category: 'Transferência',
+    });
+    showToast(`Você recebeu ${formatCents(receivedCents)} via QR Code Pix!`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
 async function copyRandomPixKey() {
@@ -1444,7 +1521,7 @@ function setTheme(theme, shouldPersist = true) {
 
   const metaThemeColor = document.querySelector('meta[name="theme-color"]');
   if (metaThemeColor) {
-    metaThemeColor.setAttribute('content', getComputedStyle(document.documentElement).getPropertyValue('--primary').trim());
+    metaThemeColor.setAttribute('content', getComputedStyle(document.body).getPropertyValue('--primary').trim() || '#820AD1');
   }
   updateNativeStatusBar();
   if (shouldPersist) persistCurrentUserData();
@@ -1468,7 +1545,7 @@ async function updateNativeStatusBar() {
 }
 
 function switchScreen(screenName, { replaceHistory = false } = {}) {
-  const screens = ['home', 'transfer', 'add', 'exchange', 'services', 'history', 'profile', 'mobile'];
+  const screens = ['home', 'transfer', 'add', 'exchange', 'services', 'investments', 'history', 'simulators', 'profile', 'mobile'];
   screens.forEach(screen => {
     const el = document.getElementById(`screen-${screen}`);
     const nav = document.getElementById(`nav-${screen}`);
@@ -1483,6 +1560,7 @@ function switchScreen(screenName, { replaceHistory = false } = {}) {
   if (screenName !== 'transfer' || currentScreen !== 'transfer') {
     closeQRScannerModal();
   }
+  closeInvestmentRedeemModal();
 
   if (screenName !== currentScreen) {
     if (replaceHistory) {
@@ -1503,6 +1581,10 @@ function switchScreen(screenName, { replaceHistory = false } = {}) {
     updateExchangePreview();
   }
   if (screenName === 'services') syncBankingUI();
+  if (screenName === 'investments') {
+    renderInvestments();
+    renderInvestmentProducts('inv-invest-products-container');
+  }
   renderIcons();
 }
 
@@ -1521,13 +1603,16 @@ function openServicesTab(tabName) {
     tabBtn.className = `srv-tab px-3.5 py-1.5 rounded-full text-xs font-bold ${isActive ? 'bg-white text-slate-900' : 'bg-white/15 text-white'} shrink-0 transition`;
     panel.classList.toggle('hidden', !isActive);
   });
+  if (tabName === 'investimentos') {
+    renderInvestmentProducts('srv-invest-products-container');
+  }
   syncBankingUI();
   renderIcons();
 }
 
 function syncBankingUI() {
-  document.getElementById('home-cofrinho-summary').textContent = formatCents(bankingState.cofrinhoBalanceCents);
-  document.getElementById('cofrinho-balance-display').textContent = formatCents(bankingState.cofrinhoBalanceCents);
+  document.getElementById('home-cofrinho-summary').textContent = formatCents(bankingState.cofrinhoBalanceCents + bankingState.cofrinhoEarnedCents);
+  document.getElementById('cofrinho-balance-display').textContent = formatCents(bankingState.cofrinhoBalanceCents + bankingState.cofrinhoEarnedCents);
   document.getElementById('cofrinho-earned-display').textContent = formatCents(bankingState.cofrinhoEarnedCents);
   document.getElementById('wallet-usd-display').textContent = formatForeignCents(bankingState.walletUSDCents, 'USD');
   document.getElementById('wallet-eur-display').textContent = formatForeignCents(bankingState.walletEURCents, 'EUR');
@@ -1548,136 +1633,477 @@ function handleCofrinhoAction(event) {
     showToast('Digite um valor válido maior que zero.', true);
     return;
   }
-
-  if (action === 'invest') {
-    if (amountCents > getCurrentBalanceCents()) {
-      showToast('Saldo insuficiente na conta para aplicar no Cofrinho.', true);
-      return;
-    }
-    bankingState.cofrinhoBalanceCents += amountCents;
-    addTransaction({ title: 'Aplicação Cofrinho (100% CDI)', amountCents, type: 'saida' });
-    showToast(`${formatCents(amountCents)} aplicado para render no Cofrinho!`);
-  } else {
-    if (amountCents > bankingState.cofrinhoBalanceCents) {
-      showToast('Saldo insuficiente no Cofrinho para resgate.', true);
-      return;
-    }
-    bankingState.cofrinhoBalanceCents -= amountCents;
-    addTransaction({ title: 'Resgate Cofrinho Vorcaro', amountCents, type: 'entrada' });
-    showToast(`${formatCents(amountCents)} resgatado para sua conta!`);
-  }
-
-  document.getElementById('cofrinho-amount').value = '';
-  persistCurrentUserData();
-  syncBankingUI();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
+  runFinancialRpc('operar_cofrinho', { p_acao: action === 'invest' ? 'aplicar' : 'resgatar', p_valor_centavos: amountCents })
+    .then(() => {
+      document.getElementById('cofrinho-amount').value = '';
+      showToast(action === 'invest'
+        ? `${formatCents(amountCents)} aplicado para render no Cofrinho!`
+        : `${formatCents(amountCents)} resgatado para sua conta!`);
+    })
+    .catch(error => showToast(error.message, true));
 }
 
-function simulateYieldNow() {
+async function simulateYieldNow(period = 'dia') {
   if (bankingState.cofrinhoBalanceCents <= 0) {
     showToast('Aplique algum valor no Cofrinho primeiro para simular o rendimento!', true);
     return;
   }
-  const yieldCents = Math.round(bankingState.cofrinhoBalanceCents * 0.05);
-  bankingState.cofrinhoBalanceCents += yieldCents;
-  bankingState.cofrinhoEarnedCents += yieldCents;
-  persistCurrentUserData();
-  syncBankingUI();
-  showToast(`Rendimento simulado: +${formatCents(yieldCents)} no seu Cofrinho!`);
+  try {
+    const yieldCents = await runFinancialRpc('simular_cofrinho', { p_periodo: period });
+    const label = { dia: '1 dia', mes: '1 mês', ano: '1 ano' }[period] || period;
+    const currentTotal = bankingState.cofrinhoBalanceCents + bankingState.cofrinhoEarnedCents;
+    const projectedTotal = currentTotal + Number(yieldCents || 0);
+    showToast(
+      `📈 Projeção ${label} (100% CDI):\n` +
+      `Rendimento estimado: +${formatCents(Number(yieldCents) || 0)}\n` +
+      `Saldo projetado no Cofrinho: ${formatCents(projectedTotal)}`,
+      false
+    );
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
-function handleCardCharge(event) {
+async function handleCardCharge(event) {
   event.preventDefault();
   const amountCents = parseAmountToCents(document.getElementById('card-charge-amount').value);
   if (!Number.isFinite(amountCents) || amountCents <= 0) {
     showToast('Digite um valor válido para a compra.', true);
     return;
   }
-  if (bankingState.cardInvoiceCents + amountCents > 500000) {
-    showToast('Limite do cartão de R$ 5.000,00 excedido!', true);
-    return;
+  try {
+    await runFinancialRpc('comprar_cartao', { p_valor_centavos: amountCents });
+    document.getElementById('card-charge-amount').value = '';
+    showToast(`Compra de ${formatCents(amountCents)} lançada na fatura do cartão.`);
+  } catch (error) {
+    showToast(error.message, true);
   }
-  bankingState.cardInvoiceCents += amountCents;
-  document.getElementById('card-charge-amount').value = '';
-  persistCurrentUserData();
-  syncBankingUI();
-  showToast(`Compra de ${formatCents(amountCents)} lançada na fatura do cartão.`);
 }
 
-function payCardInvoice() {
+async function payCardInvoice() {
   if (bankingState.cardInvoiceCents <= 0) {
     showToast('Sua fatura já está zerada!');
     return;
   }
-  if (bankingState.cardInvoiceCents > getCurrentBalanceCents()) {
-    showToast('Saldo em conta insuficiente para pagar a fatura.', true);
-    return;
+  try {
+    await runFinancialRpc('pagar_fatura');
+    showToast('Fatura paga com sucesso!');
+  } catch (error) {
+    showToast(error.message, true);
   }
-  const paidCents = bankingState.cardInvoiceCents;
-  bankingState.cardInvoiceCents = 0;
-  addTransaction({ title: 'Pagamento Fatura Cartão Vorcaro', amountCents: paidCents, type: 'saida' });
-  persistCurrentUserData();
-  syncBankingUI();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`Fatura de ${formatCents(paidCents)} paga com sucesso!`);
 }
 
-function parcelCardInvoice() {
-  const invoiceCents = bankingState.cardInvoiceCents;
-  if (invoiceCents <= 0) {
-    showToast('Sua fatura está zerada. Nada para parcelar!');
+async function parcelCardInvoice() {
+  if (bankingState.cardInvoiceCents <= 0) {
+    showToast('Sua fatura está zerada. Nada para parcelar!', true);
     return;
   }
-  if (invoiceCents < 5000) {
-    showToast('O parcelamento em 3x exige fatura mínima de R$ 50,00.', true);
-    return;
+  try {
+    await runFinancialRpc('parcelar_fatura');
+    showToast('Parcelamento criado: 1ª parcela paga e 2/3 e 3/3 registradas.');
+  } catch (error) {
+    showToast(error.message, true);
   }
-  const installmentCents = Math.ceil(invoiceCents / 3);
-  if (installmentCents > getCurrentBalanceCents()) {
-    showToast('Saldo insuficiente para pagar a 1ª parcela agora.', true);
-    return;
-  }
-  bankingState.cardInvoiceCents = Math.max(0, invoiceCents - installmentCents);
-  addTransaction({ title: 'Parcelamento Fatura Cartão (1/3)', amountCents: installmentCents, type: 'saida' });
-  persistCurrentUserData();
-  syncBankingUI();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`1ª parcela de ${formatCents(installmentCents)} paga! Restaram 2x de ${formatCents(installmentCents)} na fatura.`);
 }
 
-function investProduct(productName, amount) {
-  const amountCents = Math.round(Number(amount) * 100);
-  if (!Number.isFinite(amountCents) || amountCents <= 0) return;
-  if (amountCents > getCurrentBalanceCents()) {
-    showToast(`Saldo insuficiente para investir em ${productName}.`, true);
+function renderLoans() {
+  const active = loans.filter(item => item.status === 'ativo');
+  const container = document.getElementById('loans-list');
+  if (container) {
+    container.textContent = '';
+    if (!active.length) {
+      const empty = document.createElement('div');
+      empty.className = 'p-4 rounded-2xl border border-dashed border-slate-200 text-center text-[11px] text-slate-500';
+      empty.textContent = 'Nenhum empréstimo ativo.';
+      container.appendChild(empty);
+    }
+    active.forEach(loan => {
+      const projected = calculateInstallmentCents(loan.principalCents, loan.monthlyRate, loan.installmentCount);
+      const card = document.createElement('div');
+      card.className = 'bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-2';
+      card.innerHTML = `
+        <div class="flex justify-between items-start gap-2">
+          <div>
+            <h4 class="text-xs font-bold text-slate-800">Crédito Pessoal • ${loan.installmentCount}x</h4>
+            <p class="text-[10px] text-slate-500">Juros fictícios ${(Number(loan.monthlyRate) * 100).toFixed(1)}% a.m. • Parcela estimada ${formatCents(projected)}</p>
+          </div>
+          <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 shrink-0">Em aberto</span>
+        </div>
+        <p class="text-[11px] text-slate-600">Saldo devedor: <strong>${formatCents(loan.outstandingCents)}</strong></p>
+        <button type="button" class="w-full py-2 rounded-xl bg-primary-light text-primary text-xs font-bold">Pagar / Quitar</button>`;
+      card.querySelector('button').addEventListener('click', () => payLoan(loan.id));
+      container.appendChild(card);
+    });
+    renderIcons();
+  }
+  const usedCents = active.reduce((total, loan) => total + loan.outstandingCents, 0);
+  const display = document.getElementById('loan-limit-display');
+  if (display) display.textContent = `${formatCents(Math.max(0, bankingState.loanLimitCents - usedCents))} disponíveis de ${formatCents(bankingState.loanLimitCents)}`;
+}
+
+function renderInsurances() {
+  const container = document.getElementById('insurances-list');
+  if (!container) return;
+  const active = insurances.filter(item => item.status === 'ativo');
+  container.textContent = '';
+  if (!active.length) {
+    const empty = document.createElement('div');
+    empty.className = 'p-4 rounded-2xl border border-dashed border-slate-200 text-center text-[11px] text-slate-500';
+    empty.textContent = 'Nenhum seguro ativo no momento.';
+    container.appendChild(empty);
     return;
   }
-  addTransaction({ title: `Investimento: ${productName}`, amountCents, type: 'saida' });
-  persistCurrentUserData();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`${formatCents(amountCents)} investidos em ${productName}!`);
+  active.forEach(insurance => {
+    const card = document.createElement('div');
+    card.className = 'bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-2';
+    card.innerHTML = `
+      <div class="flex justify-between items-start gap-2">
+        <div>
+          <h4 class="text-xs font-bold text-slate-800">${escapeHTML(insurance.name)}</h4>
+          <p class="text-[10px] text-slate-500">${formatCents(insurance.monthlyPriceCents)}/mês • próxima cobrança ${escapeHTML(insurance.nextChargeAt ? formatDateTimeBR(insurance.nextChargeAt) : 'automática')}</p>
+        </div>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 shrink-0">Ativo</span>
+      </div>
+      <button type="button" class="w-full py-2 rounded-xl bg-rose-50 text-rose-600 text-xs font-bold">Cancelar</button>`;
+    card.querySelector('button').addEventListener('click', () => cancelInsurance(insurance.id));
+    container.appendChild(card);
+  });
+  renderIcons();
 }
 
-function claimCashbackReward(rewardName, amount) {
-  const amountCents = Math.round(Number(amount) * 100);
-  if (!Number.isFinite(amountCents) || amountCents <= 0) return;
-  addTransaction({ title: `Cashback: ${rewardName}`, amountCents, type: 'entrada' });
-  persistCurrentUserData();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`Cashback de ${formatCents(amountCents)} creditado: ${rewardName}!`);
+function renderCashbacks() {
+  const available = cashbacks.filter(item => item.status === 'disponivel');
+  const claimed = cashbacks.filter(item => item.status === 'resgatado');
+  const container = document.getElementById('cashback-status-list');
+  if (!container) return;
+  container.textContent = '';
+  const renderRow = item => {
+    const card = document.createElement('div');
+    card.className = 'bg-card theme-transition p-4 rounded-2xl shadow-xs flex items-center justify-between gap-3';
+    const isClaimed = item.status === 'resgatado';
+    card.innerHTML = `
+      <div>
+        <h3 class="text-xs font-bold text-slate-800">${escapeHTML(item.reward)}</h3>
+        <p class="text-[11px] text-slate-500">${formatCents(item.amountCents)} • ${isClaimed ? 'já resgatado' : 'disponível'}</p>
+      </div>
+      <button type="button" ${isClaimed ? 'disabled' : ''}
+        class="px-3 py-2 rounded-xl ${isClaimed ? 'bg-slate-100 text-slate-400' : 'bg-emerald-600 text-white'} text-xs font-bold shrink-0">
+        ${isClaimed ? 'Resgatado' : 'Resgatar'}
+      </button>`;
+    if (!isClaimed) card.querySelector('button').addEventListener('click', () => claimCashbackReward(item.reward));
+    container.appendChild(card);
+  };
+  if (!cashbacks.length) {
+    const empty = document.createElement('div');
+    empty.className = 'p-4 rounded-2xl border border-dashed border-slate-200 text-center text-[11px] text-slate-500';
+    empty.textContent = 'Nenhuma recompensa cadastrada.';
+    container.appendChild(empty);
+    return;
+  }
+  available.forEach(renderRow);
+  claimed.forEach(renderRow);
+  renderIcons();
 }
 
-function handlePayBoleto(event) {
+function renderInstallments() {
+  const container = document.getElementById('installments-list');
+  if (!container) return;
+  const pending = installments.filter(item => item.status === 'pendente' && !item.loanId);
+  container.textContent = '';
+  if (!pending.length) {
+    const empty = document.createElement('div');
+    empty.className = 'p-3 rounded-xl bg-slate-50 text-center text-[11px] text-slate-500';
+    empty.textContent = 'Nenhuma parcela de fatura pendente.';
+    container.appendChild(empty);
+    return;
+  }
+  pending.forEach(installment => {
+    const row = document.createElement('div');
+    row.className = 'p-3 rounded-xl bg-card-sec flex items-center justify-between gap-2';
+    const due = installment.dueDate ? formatDateTimeBR(installment.dueDate).split(',')[0] : '';
+    row.innerHTML = `
+      <div>
+        <p class="text-xs font-bold">Parcela ${installment.number}/${installment.total}</p>
+        <p class="text-[10px] text-slate-500">Vence ${escapeHTML(due)}</p>
+      </div>
+      <button type="button" class="px-3 py-1.5 rounded-xl bg-primary text-white text-xs font-bold">${formatCents(installment.amountCents)}</button>`;
+    row.querySelector('button').addEventListener('click', () => payInstallment(installment.id));
+    container.appendChild(row);
+  });
+  renderIcons();
+}
+
+async function payInstallment(id) {
+  try {
+    await runFinancialRpc('pagar_parcela', { p_parcela_id: id });
+    showToast('Parcela paga com sucesso!');
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+// Renderiza produtos de investimento agrupados por banco (para abas de investimento)
+function renderInvestmentProducts(containerId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  container.innerHTML = '';
+
+  INVESTMENT_BANKS.forEach(bank => {
+    const products = getInvestmentProductsByBank(bank.slug);
+    if (!products.length) return;
+
+    const bankSection = document.createElement('div');
+    bankSection.className = 'space-y-2';
+    bankSection.innerHTML = `
+      <h3 class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-1">${escapeHTML(bank.name)}</h3>
+      <div id="bank-products-${bank.slug}" class="space-y-2"></div>
+    `;
+    container.appendChild(bankSection);
+
+    const productsContainer = bankSection.querySelector(`#bank-products-${bank.slug}`);
+    products.forEach(product => {
+      const typeLabels = {
+        cdb: { label: 'Taxa Fixa', bg: 'bg-emerald-50', text: 'text-emerald-700' },
+        tesouro: { label: 'Indexado', bg: 'bg-blue-50', text: 'text-blue-700' },
+        fundo: { label: 'Variável', bg: 'bg-amber-50', text: 'text-amber-700' },
+      };
+      const typeInfo = typeLabels[product.type] || { label: product.type, bg: 'bg-slate-50', text: 'text-slate-700' };
+      const minAmount = formatCents(product.minCents);
+
+      const productEl = document.createElement('div');
+      productEl.className = 'bg-card-sec theme-transition p-3 rounded-xl space-y-2 border border-slate-100';
+      productEl.innerHTML = `
+        <div class="flex items-center justify-between">
+          <div>
+            <h3 class="text-xs font-bold text-slate-800 flex items-center gap-1">${escapeHTML(product.name)}
+              <span class="text-[9px] font-bold px-1.5 py-0.5 rounded ${typeInfo.bg} ${typeInfo.text} shrink-0">${typeInfo.label}</span>
+            </h3>
+            <p class="text-[10px] text-slate-500">${escapeHTML(product.rateLabel)} • Aplicação mínima: R$ ${minAmount}</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-2">
+          <label for="invest-amount-${product.slug}" class="text-xs font-semibold text-slate-500 shrink-0">Valor (R$)</label>
+          <input type="number" id="invest-amount-${product.slug}" step="0.01" min="${product.minCents / 100}" placeholder="${minAmount}"
+            class="w-28 px-3 py-2 rounded-xl bg-white text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-primary" />
+          <button type="button" onclick="investProduct('${escapeHTML(product.name)}')"
+            class="px-3 py-2 rounded-xl bg-primary text-white text-xs font-bold shrink-0 flex-1">
+            Investir
+          </button>
+        </div>
+      `;
+      productsContainer.appendChild(productEl);
+    });
+  });
+
+  renderIcons();
+}
+
+function getInvestmentProduct(name) {
+  return INVESTMENT_PRODUCTS.find(product => product.name === name) || null;
+}
+
+async function investProduct(productName, amount) {
+  const product = getInvestmentProduct(productName);
+  let amountCents = Math.round(Number(amount) * 100);
+  const input = document.getElementById(`invest-amount-${product?.slug || 'produto'}`);
+  if (input) amountCents = parseAmountToCents(input.value);
+  if (!product || !Number.isFinite(amountCents) || amountCents < product.minCents) {
+    showToast(`Aplicação mínima em ${product?.name || productName}: ${formatCents(product?.minCents || 0)}.`, true);
+    return;
+  }
+  try {
+    await runFinancialRpc('investir', { p_produto: productName, p_valor_centavos: amountCents });
+    if (input) input.value = '';
+    showToast(`${formatCents(amountCents)} aplicados em ${productName}!`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+let currentRedeemInvestmentId = null;
+
+function openInvestmentRedeemModal(investmentId) {
+  const investment = investments.find(item => item.id === investmentId);
+  if (!investment || investment.status !== 'ativo') return;
+  currentRedeemInvestmentId = investmentId;
+
+  const bank = investment.bank ? getInvestmentBank(investment.bank) : null;
+  const productEl = document.getElementById('redeem-modal-product');
+  const bankEl = document.getElementById('redeem-modal-bank');
+  productEl.textContent = investment.product;
+  if (bank && bankEl) {
+    bankEl.textContent = bank.short;
+    bankEl.style.background = `${bank.color}30`;
+    bankEl.style.color = bank.darkColor;
+    bankEl.classList.remove('hidden');
+  } else if (bankEl) {
+    bankEl.classList.add('hidden');
+  }
+
+  document.getElementById('redeem-invested').textContent = formatCents(investment.principalCents);
+  document.getElementById('redeem-earnings').textContent = formatCents(investment.currentCents - investment.principalCents);
+  document.getElementById('redeem-current').textContent = formatCents(investment.currentCents);
+  document.getElementById('redeem-total-label').textContent = `TOTAL (${formatCents(investment.currentCents)})`;
+  document.getElementById('redeem-partial-amount').value = '';
+  document.getElementById('redeem-partial-amount').max = formatAmountForInput(investment.currentCents);
+  document.getElementById('redeem-btn-partial').disabled = true;
+
+  const modal = document.getElementById('investment-redeem-modal');
+  rememberModalTrigger('investment-redeem-modal');
+  modal.classList.remove('hidden');
+  modal.setAttribute('aria-hidden', 'false');
+  renderIcons();
+  setTimeout(() => document.getElementById('redeem-partial-amount').focus(), 100);
+}
+
+function closeInvestmentRedeemModal() {
+  const modal = document.getElementById('investment-redeem-modal');
+  const wasOpen = Boolean(modal && !modal.classList.contains('hidden'));
+  currentRedeemInvestmentId = null;
+  document.getElementById('investment-redeem-modal')?.classList.add('hidden');
+  modal?.setAttribute('aria-hidden', 'true');
+  if (wasOpen) restoreModalFocus('investment-redeem-modal');
+}
+
+function confirmRedeemInvestment(type) {
+  if (!currentRedeemInvestmentId) return;
+  const investment = investments.find(item => item.id === currentRedeemInvestmentId);
+  if (!investment) return;
+
+  let amountCents;
+  if (type === 'total') {
+    amountCents = investment.currentCents;
+  } else {
+    const input = document.getElementById('redeem-partial-amount');
+    amountCents = parseAmountToCents(input.value);
+    if (!Number.isFinite(amountCents) || amountCents <= 0 || amountCents > investment.currentCents) {
+      showToast('Valor de resgate inválido.', true);
+      return;
+    }
+  }
+
+  const investmentId = currentRedeemInvestmentId;
+  closeInvestmentRedeemModal();
+
+  runFinancialRpc('resgatar_investimento', {
+    p_investimento_id: investmentId,
+    p_valor_centavos: amountCents,
+  })
+    .then(() => {
+      showToast(type === 'total'
+        ? `Resgate total de ${formatCents(amountCents)} creditado na conta!`
+        : `Resgate parcial de ${formatCents(amountCents)} creditado na conta!`);
+    })
+    .catch(error => showToast(error.message, true));
+}
+
+document.getElementById('redeem-partial-amount')?.addEventListener('input', function() {
+  const btn = document.getElementById('redeem-btn-partial');
+  const investment = investments.find(item => item.id === currentRedeemInvestmentId);
+  if (investment && btn) {
+    const amountCents = parseAmountToCents(this.value);
+    btn.disabled = !Number.isFinite(amountCents) || amountCents <= 0 || amountCents > investment.currentCents;
+  }
+});
+
+function renderInvestments() {
+  const container = document.getElementById('investments-portfolio-list');
+  const investedDisplay = document.getElementById('inv-summary-invested');
+  const currentDisplay = document.getElementById('inv-summary-current');
+  const profitDisplay = document.getElementById('inv-summary-profit');
+  if (investedDisplay || currentDisplay || profitDisplay) {
+    const invested = investments.reduce((total, item) => total + item.principalCents, 0);
+    const current = investments.reduce((total, item) => total + item.currentCents, 0);
+    const profit = current - invested;
+    if (investedDisplay) investedDisplay.textContent = formatCents(invested);
+    if (currentDisplay) currentDisplay.textContent = formatCents(current);
+    if (profitDisplay) {
+      profitDisplay.textContent = `${profit >= 0 ? '+' : '-'} ${formatCents(Math.abs(profit))}`;
+      profitDisplay.classList.toggle('text-emerald-300', profit >= 0);
+      profitDisplay.classList.toggle('text-rose-300', profit < 0);
+    }
+  }
+  if (!container) return;
+  container.textContent = '';
+  const active = investments.filter(item => item.status === 'ativo');
+  if (!active.length) {
+    const empty = document.createElement('div');
+    empty.className = 'p-4 rounded-2xl border border-dashed border-slate-200 text-center text-[11px] text-slate-500';
+    empty.textContent = 'Você ainda não tem investimentos ativos. Escolha um produto acima.';
+    container.appendChild(empty);
+    return;
+  }
+  active.forEach(item => {
+    const profit = item.currentCents - item.principalCents;
+    const product = getInvestmentProduct(item.product);
+    const bank = item.bank ? getInvestmentBank(item.bank) : null;
+    const card = document.createElement('div');
+    card.className = 'bg-card theme-transition p-4 rounded-2xl shadow-xs space-y-2';
+    card.innerHTML = `
+      <div class="flex items-start justify-between gap-2">
+        <div>
+          <h4 class="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+            ${escapeHTML(item.product)}
+            ${bank ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded-full" style="background:${bank.color}20; color:${bank.darkColor}">${escapeHTML(bank.short)}</span>` : ''}
+          </h4>
+          <p class="text-[10px] text-slate-500">Desde ${escapeHTML(formatDateTimeBR(item.investedAt))} • ${(Number(item.annualRate) * 100).toFixed(1)}% a.a. (fictícia)</p>
+        </div>
+        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-primary-light text-primary shrink-0">Ativo</span>
+      </div>
+      <div class="grid grid-cols-3 gap-2 text-center">
+        <div><p class="text-[9px] text-slate-400 font-bold uppercase">Aplicado</p><p class="text-[11px] font-bold">${formatCents(item.principalCents)}</p></div>
+        <div><p class="text-[9px] text-slate-400 font-bold uppercase">Atual</p><p class="text-[11px] font-bold">${formatCents(item.currentCents)}</p></div>
+        <div><p class="text-[9px] text-slate-400 font-bold uppercase">Resultado</p><p class="text-[11px] font-bold ${profit >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${profit >= 0 ? '+' : '-'}${formatCents(Math.abs(profit))}</p></div>
+      </div>
+      ${renderInvestmentChart(item)}
+      <button type="button" data-redeem="${escapeHTML(item.id)}" class="w-full py-2 rounded-xl bg-primary-light text-primary text-xs font-bold">Resgatar</button>
+    `;
+    card.querySelector('button').addEventListener('click', () => openInvestmentRedeemModal(item.id));
+    container.appendChild(card);
+  });
+  renderIcons();
+}
+
+function renderInvestmentChart(investment) {
+  const points = [];
+  const investedAt = new Date(investment.investedAt);
+  const updatedAt = new Date(investment.updatedAt || Date.now());
+  const elapsedDays = Math.max(0, Math.floor((updatedAt - investedAt) / (24 * 60 * 60 * 1000)));
+  const days = Math.min(180, elapsedDays || 1);
+  for (let day = 0; day <= days; day += 1) {
+    points.push(calculateInvestmentGrowth(
+      investment.product,
+      investment.principalCents,
+      day,
+      bankingState.cdiAnnualRate,
+    ));
+  }
+  const max = Math.max(...points, investment.principalCents);
+  const min = Math.min(...points);
+  const range = Math.max(1, max - min);
+  const coords = points.map((value, index) => {
+    const x = points.length > 1 ? (index / (points.length - 1)) * 100 : 0;
+    const y = 100 - ((value - min) / range) * 100;
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(' ');
+  const positive = investment.currentCents >= investment.principalCents;
+  const color = positive ? '#059669' : '#e11d48';
+  return `
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" class="w-full h-16 rounded-xl bg-slate-50" aria-label="Evolução do investimento">
+      <polyline points="${coords}" fill="none" stroke="${color}" stroke-width="2" vector-effect="non-scaling-stroke" />
+    </svg>`;
+}
+
+async function claimCashbackReward(rewardName) {
+  try {
+    const credited = await runFinancialRpc('resgatar_cashback', { p_recompensa: rewardName });
+    showToast(`Cashback de ${formatCents(Number(credited) || 0)} creditado: ${rewardName}!`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function handlePayBoleto(event) {
   event.preventDefault();
   const desc = document.getElementById('boleto-desc').value.trim();
   const amountCents = parseAmountToCents(document.getElementById('boleto-amount').value);
@@ -1689,51 +2115,88 @@ function handlePayBoleto(event) {
     showToast('Digite um valor válido maior que zero.', true);
     return;
   }
-  if (amountCents > getCurrentBalanceCents()) {
-    showToast('Saldo insuficiente para pagar este boleto.', true);
-    return;
+  try {
+    await addTransaction({ title: `Boleto: ${desc}`, amountCents, type: 'saida' });
+    document.getElementById('boleto-desc').value = '';
+    document.getElementById('boleto-amount').value = '';
+    showToast(`Boleto "${desc}" de ${formatCents(amountCents)} pago!`);
+  } catch (error) {
+    showToast(error.message, true);
   }
-  addTransaction({ title: `Boleto: ${desc}`, amountCents, type: 'saida' });
-  document.getElementById('boleto-desc').value = '';
-  document.getElementById('boleto-amount').value = '';
-  persistCurrentUserData();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`Boleto "${desc}" de ${formatCents(amountCents)} pago!`);
 }
 
-function handleLoanRequest(event) {
+async function handleLoanRequest(event) {
   event.preventDefault();
   const amountCents = parseAmountToCents(document.getElementById('loan-amount').value);
+  const installmentCount = Number(document.getElementById('loan-installments').value) || 1;
   if (!Number.isFinite(amountCents) || amountCents < 1000) {
     showToast('O empréstimo mínimo é R$ 10,00.', true);
     return;
   }
-  addTransaction({ title: 'Crédito Pessoal Banco Vorcaro', amountCents, type: 'entrada' });
-  document.getElementById('loan-amount').value = '';
-  persistCurrentUserData();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`${formatCents(amountCents)} creditado na sua conta Vorcaro!`);
-}
-
-function hireInsurance(name, monthlyPrice) {
-  const priceCents = Math.round(Number(monthlyPrice) * 100);
-  if (priceCents > getCurrentBalanceCents()) {
-    showToast('Saldo insuficiente para assinar este seguro agora.', true);
+  if (![1, 2, 3, 6, 9, 12].includes(installmentCount)) {
+    showToast('Escolha 1, 2, 3, 6, 9 ou 12 parcelas.', true);
     return;
   }
-  addTransaction({ title: name, amountCents: priceCents, type: 'saida' });
-  persistCurrentUserData();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`${name} ativado (${formatCents(priceCents)}).`);
+  try {
+    await runFinancialRpc('contratar_emprestimo', {
+      p_valor_centavos: amountCents,
+      p_numero_parcelas: installmentCount,
+    });
+    document.getElementById('loan-amount').value = '';
+    showToast('Empréstimo contratado e creditado na conta!');
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function payLoan(id) {
+  const loan = loans.find(item => item.id === id);
+  if (!loan || loan.status !== 'ativo') return;
+  const answer = window.prompt(
+    `Pagamento do empréstimo. Saldo devedor: ${formatCents(loan.outstandingCents)}.\nDigite TUDO para quitar ou um valor em R$ para pagamento parcial:`,
+    'TUDO'
+  );
+  if (answer === null) return;
+  const normalized = answer.trim().toUpperCase();
+  const amountCents = normalized === 'TUDO' ? loan.outstandingCents : parseAmountToCents(answer);
+  if (!Number.isFinite(amountCents) || amountCents <= 0 || amountCents > loan.outstandingCents) {
+    showToast('Valor de pagamento inválido.', true);
+    return;
+  }
+  try {
+    await runFinancialRpc('pagar_emprestimo', { p_emprestimo_id: id, p_valor_centavos: amountCents });
+    showToast(normalized === 'TUDO' ? 'Empréstimo quitado com sucesso!' : 'Pagamento registrado no empréstimo.');
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function hireInsurance(name, monthlyPrice) {
+  const priceCents = Math.round(Number(monthlyPrice) * 100);
+  if (!window.confirm(`Contratar ${name} por ${formatCents(priceCents)} por mês? A 1ª mensalidade será debitada agora.`)) return;
+  try {
+    await runFinancialRpc('contratar_seguro', { p_nome: name, p_preco_mensal_centavos: priceCents });
+    showToast(`${name} ativado (${formatCents(priceCents)}/mês).`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function cancelInsurance(id) {
+  const insurance = insurances.find(item => item.id === id);
+  if (!insurance || insurance.status !== 'ativo') return;
+  if (!window.confirm(`Cancelar ${insurance.name}?`)) return;
+  try {
+    await callSupabaseRpc('cancelar_seguro', { p_seguro_id: id });
+    await refreshRemoteAccount();
+    showToast('Seguro cancelado.');
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
 let persistDebounceTimeout = null;
+let exchangeQuotesDirty = false;
 
 function persistDebounced() {
   clearTimeout(persistDebounceTimeout);
@@ -1745,15 +2208,95 @@ function flushPendingPersist() {
   if (userProfile.email) persistCurrentUserData();
 }
 
-function updateExchangeQuotes() {
+function setExchangeQuoteStatus(message, isError = false) {
+  const status = document.getElementById('exchange-quote-status');
+  if (!status) return;
+  status.textContent = message;
+  status.classList.toggle('text-rose-600', isError);
+  status.classList.toggle('text-slate-500', !isError);
+}
+
+async function updateExchangeQuotes() {
   const usdCents = parseAmountToCents(document.getElementById('quote-usd-input').value);
   const eurCents = parseAmountToCents(document.getElementById('quote-eur-input').value);
-  if (Number.isFinite(usdCents) && usdCents > 0) bankingState.quoteUSDCents = usdCents;
-  if (Number.isFinite(eurCents) && eurCents > 0) bankingState.quoteEURCents = eurCents;
-  document.getElementById('home-usd-quote').textContent = `USD: ${formatCents(bankingState.quoteUSDCents)}`;
-  document.getElementById('home-eur-quote').textContent = `EUR: ${formatCents(bankingState.quoteEURCents)}`;
-  persistDebounced();
+  if (!Number.isFinite(usdCents) || usdCents <= 0 || !Number.isFinite(eurCents) || eurCents <= 0) {
+    setExchangeQuoteStatus('Informe duas cotações maiores que zero. A última cotação válida foi mantida.', true);
+    return;
+  }
+
+  bankingState.quoteUSDCents = usdCents;
+  bankingState.quoteEURCents = eurCents;
+  exchangeQuotesDirty = true;
+  document.getElementById('home-usd-quote').textContent = `USD: ${formatCents(usdCents)}`;
+  document.getElementById('home-eur-quote').textContent = `EUR: ${formatCents(eurCents)}`;
+  setExchangeQuoteStatus('Cotação manual. Os campos continuam disponíveis se a API estiver offline.');
   updateExchangePreview();
+
+  clearTimeout(updateExchangeQuotes._timeout);
+  updateExchangeQuotes._timeout = setTimeout(async () => {
+    try {
+      await callSupabaseRpc('atualizar_cotacoes', {
+        p_usd_centavos: usdCents,
+        p_eur_centavos: eurCents,
+      });
+      if (bankingState.quoteUSDCents === usdCents && bankingState.quoteEURCents === eurCents) {
+        exchangeQuotesDirty = false;
+        setExchangeQuoteStatus('Cotação manual salva nesta conta.');
+      }
+    } catch (error) {
+      setExchangeQuoteStatus('Cotação alterada nesta tela, mas não foi possível salvá-la.', true);
+      showToast(error.message, true);
+    }
+  }, 700);
+}
+
+async function fetchRealExchangeRates() {
+  const btn = document.getElementById('btn-fetch-rates');
+  clearTimeout(updateExchangeQuotes._timeout);
+  if (btn) {
+    btn.disabled = true;
+    btn.innerHTML = '<i data-lucide="refresh-cw" class="w-4 h-4 animate-spin"></i> Buscando...';
+    renderIcons();
+  }
+  setExchangeQuoteStatus('Consultando fontes públicas de câmbio...');
+
+  try {
+    const quotes = await fetchExchangeQuotes();
+    const { quoteUSDCents, quoteEURCents } = quotes;
+    bankingState.quoteUSDCents = quoteUSDCents;
+    bankingState.quoteEURCents = quoteEURCents;
+    exchangeQuotesDirty = true;
+    document.getElementById('quote-usd-input').value = formatAmountForInput(quoteUSDCents);
+    document.getElementById('quote-eur-input').value = formatAmountForInput(quoteEURCents);
+    document.getElementById('home-usd-quote').textContent = `USD: ${formatCents(quoteUSDCents)}`;
+    document.getElementById('home-eur-quote').textContent = `EUR: ${formatCents(quoteEURCents)}`;
+    updateExchangePreview();
+    setExchangeQuoteStatus(`Referência ${quotes.source} • consultada em ${formatDateTimeBR(quotes.fetchedAt)}.`);
+
+    try {
+      await callSupabaseRpc('atualizar_cotacoes', {
+        p_usd_centavos: quoteUSDCents,
+        p_eur_centavos: quoteEURCents,
+      });
+      if (bankingState.quoteUSDCents === quoteUSDCents && bankingState.quoteEURCents === quoteEURCents) {
+        exchangeQuotesDirty = false;
+      }
+      showToast(`Cotações atualizadas: USD ${formatCents(quoteUSDCents)}, EUR ${formatCents(quoteEURCents)}.`);
+    } catch (error) {
+      setExchangeQuoteStatus(`Referência ${quotes.source} aplicada nesta tela, mas não salva na conta.`, true);
+      showToast(`Cotação obtida, mas não foi possível salvá-la: ${error.message}`, true);
+    }
+  } catch (error) {
+    setExchangeQuoteStatus('Fontes indisponíveis. A última cotação foi mantida; edite os campos manualmente.', true);
+    showToast(error.message, true);
+    console.warn('[Câmbio] Erro ao buscar cotações:', error);
+  } finally {
+    if (btn) {
+      btn.disabled = false;
+      btn.innerHTML = '<i data-lucide="refresh-cw" class="w-4 h-4"></i> Buscar cotações reais';
+      renderIcons();
+    }
+  }
 }
 
 function resetExchangeQuotes() {
@@ -1767,65 +2310,58 @@ function resetExchangeQuotes() {
 
 function updateExchangePreview() {
   const currency = document.getElementById('exchange-currency').value;
+  const side = document.getElementById('exchange-side').value;
   const foreignCents = parseAmountToCents(document.getElementById('exchange-foreign-amount').value);
   const quoteCents = currency === 'EUR' ? bankingState.quoteEURCents : bankingState.quoteUSDCents;
   const totalCents = Number.isFinite(foreignCents) && foreignCents > 0
-    ? convertForeignToBrlCents(foreignCents, quoteCents)
+    ? convertForeignToBrlCents(foreignCents, quoteCents, side)
     : 0;
   document.getElementById('exchange-brl-preview').textContent = formatCents(totalCents);
 }
 
-function handleExchangeOperation(event) {
+async function handleExchangeOperation(event) {
   event.preventDefault();
   const currency = document.getElementById('exchange-currency').value;
   const side = document.getElementById('exchange-side').value;
   const foreignCents = parseAmountToCents(document.getElementById('exchange-foreign-amount').value);
-
   if (!Number.isFinite(foreignCents) || foreignCents <= 0) {
     showToast('Digite uma quantidade válida em moeda estrangeira.', true);
     return;
   }
-
   const quoteCents = currency === 'EUR' ? bankingState.quoteEURCents : bankingState.quoteUSDCents;
-  const brlCents = convertForeignToBrlCents(foreignCents, quoteCents);
   const formattedForeign = formatForeignCents(foreignCents, currency);
 
-  if (side === 'buy') {
-    if (brlCents > getCurrentBalanceCents()) {
-      showToast(`Saldo insuficiente em Reais (${formatCents(brlCents)} necessários).`, true);
+  // O RPC compara a cotação da tela com a persistida; sincroniza antes de operar.
+  if (exchangeQuotesDirty) {
+    clearTimeout(updateExchangeQuotes._timeout);
+    try {
+      await callSupabaseRpc('atualizar_cotacoes', {
+        p_usd_centavos: bankingState.quoteUSDCents,
+        p_eur_centavos: bankingState.quoteEURCents,
+      });
+      exchangeQuotesDirty = false;
+      setExchangeQuoteStatus('Cotação sincronizada com a conta.');
+    } catch (error) {
+      setExchangeQuoteStatus('Não foi possível sincronizar a cotação. Revise os campos e tente novamente.', true);
+      showToast(error.message, true);
       return;
     }
-    if (currency === 'USD') bankingState.walletUSDCents += foreignCents;
-    else bankingState.walletEURCents += foreignCents;
-    addTransaction({
-      title: `Compra de ${formattedForeign} (Cot. ${formatCents(quoteCents)})`,
-      amountCents: brlCents,
-      type: 'saida',
-    });
-    showToast(`Você comprou ${formattedForeign} por ${formatCents(brlCents)}!`);
-  } else {
-    const currentForeignCents = currency === 'USD' ? bankingState.walletUSDCents : bankingState.walletEURCents;
-    if (foreignCents > currentForeignCents) {
-      showToast(`Você não possui ${formattedForeign} suficientes na carteira.`, true);
-      return;
-    }
-    if (currency === 'USD') bankingState.walletUSDCents -= foreignCents;
-    else bankingState.walletEURCents -= foreignCents;
-    addTransaction({
-      title: `Venda de ${formattedForeign} (Cot. ${formatCents(quoteCents)})`,
-      amountCents: brlCents,
-      type: 'entrada',
-    });
-    showToast(`Você vendeu ${formattedForeign} e recebeu ${formatCents(brlCents)}!`);
   }
 
-  document.getElementById('exchange-foreign-amount').value = '';
-  persistCurrentUserData();
-  syncBankingUI();
-  updateSummaryUI();
-  updateExchangePreview();
-  renderRecentTransactions();
-  renderHistory();
+  try {
+    const brlCents = await runFinancialRpc('operar_cambio', {
+      p_moeda: currency,
+      p_lado: side === 'buy' ? 'comprar' : 'vender',
+      p_quantidade_estrangeira_centavos: foreignCents,
+      p_cotacao_centavos: quoteCents,
+    });
+    document.getElementById('exchange-foreign-amount').value = '';
+    showToast(side === 'buy'
+      ? `Você comprou ${formattedForeign} por ${formatCents(Number(brlCents))}!`
+      : `Você vendeu ${formattedForeign} e recebeu ${formatCents(Number(brlCents))}!`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
 function updateTransferBalanceUI() {
@@ -1840,7 +2376,7 @@ function fillTransferContact(name, pixKey) {
   showToast(`Destinatário ${name} selecionado.`);
 }
 
-function handleTransfer(event) {
+async function handleTransfer(event) {
   event.preventDefault();
   const amountCents = parseAmountToCents(document.getElementById('transfer-amount').value);
   const recipient = document.getElementById('transfer-recipient').value.trim();
@@ -1872,37 +2408,30 @@ function handleTransfer(event) {
     return;
   }
 
-  const now = new Date();
-  const dateLabel = formatDateTimeBR(now);
-  transactions.unshift({
-    id: createTransactionId(),
-    title: `Pix para ${recipient}${note ? ` (${note})` : ''}`,
-    amountCents,
-    type: 'saida',
-    category: 'Transferência',
-    createdAt: now.toISOString(),
-    date: dateLabel,
-  });
+  try {
+    await addTransaction({
+      title: `Pix para ${recipient}${note ? ` (${note})` : ''}`,
+      amountCents,
+      type: 'saida',
+      category: 'Transferência',
+    });
 
-  document.getElementById('receipt-amount').textContent = formatCents(amountCents);
-  document.getElementById('receipt-recipient').textContent = recipient;
-  document.getElementById('receipt-key').textContent = pixKey;
-  document.getElementById('receipt-date').textContent = dateLabel;
-  document.getElementById('transfer-receipt').classList.remove('hidden');
+    const now = new Date();
+    const dateLabel = formatDateTimeBR(now);
+    document.getElementById('receipt-amount').textContent = formatCents(amountCents);
+    document.getElementById('receipt-recipient').textContent = recipient;
+    document.getElementById('receipt-key').textContent = pixKey;
+    document.getElementById('receipt-date').textContent = dateLabel;
+    document.getElementById('transfer-receipt').classList.remove('hidden');
 
-  document.getElementById('transfer-amount').value = '';
-  document.getElementById('transfer-recipient').value = '';
-  document.getElementById('transfer-pix-key').value = '';
-  document.getElementById('transfer-note').value = '';
-
-  persistCurrentUserData();
-  updateSummaryUI();
-  updateTransferBalanceUI();
-  updatePixLimitUI();
-  renderRecentTransactions();
-  renderHistory();
-  renderIcons();
-  showToast(`Pix de ${formatCents(amountCents)} enviado pelo Banco Vorcaro!`);
+    document.getElementById('transfer-amount').value = '';
+    document.getElementById('transfer-recipient').value = '';
+    document.getElementById('transfer-pix-key').value = '';
+    document.getElementById('transfer-note').value = '';
+    showToast(`Pix de ${formatCents(amountCents)} enviado pelo Banco Vorcaro!`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
 function toggleBalanceVisibility() {
@@ -1919,11 +2448,164 @@ function updateSummaryUI() {
   const totalExpenseCents = transactions
     .filter(tx => tx.type === 'saida')
     .reduce((total, tx) => total + toCents(tx.amountCents), 0);
-  const balanceCents = totalIncomeCents - totalExpenseCents;
 
-  document.getElementById('balance-display').textContent = isBalanceHidden ? '••••••' : formatCents(balanceCents);
+  document.getElementById('balance-display').textContent = isBalanceHidden ? '••••••' : formatCents(getCurrentBalanceCents());
   document.getElementById('income-display').textContent = isBalanceHidden ? '••••' : formatCents(totalIncomeCents);
   document.getElementById('expense-display').textContent = isBalanceHidden ? '••••' : formatCents(totalExpenseCents);
+  renderMonthInsights();
+}
+
+function getBudgetStorageKey() {
+  return `banco_vorcaro_budget_v1:${String(userProfile.email || 'anon').toLowerCase()}`;
+}
+
+function loadMonthlyBudget() {
+  try {
+    const raw = localStorage.getItem(getBudgetStorageKey());
+    monthlyBudgetCents = Math.max(0, Math.round(Number(raw) || 0));
+  } catch {
+    monthlyBudgetCents = 0;
+  }
+  syncBudgetInput();
+}
+
+function syncBudgetInput() {
+  const input = document.getElementById('budget-input');
+  if (input && document.activeElement !== input) {
+    input.value = monthlyBudgetCents > 0 ? formatAmountForInput(monthlyBudgetCents) : '';
+  }
+  renderBudgetProgress();
+}
+
+function saveMonthlyBudget(event) {
+  event?.preventDefault?.();
+  const input = document.getElementById('budget-input');
+  const raw = String(input?.value || '').trim();
+  const cents = raw ? parseAmountToCents(raw) : 0;
+  if (!Number.isFinite(cents) || cents < 0) {
+    showToast('Informe um valor válido para o orçamento mensal.', true);
+    return;
+  }
+  monthlyBudgetCents = Math.round(cents);
+  try {
+    if (monthlyBudgetCents > 0) localStorage.setItem(getBudgetStorageKey(), String(monthlyBudgetCents));
+    else localStorage.removeItem(getBudgetStorageKey());
+  } catch {
+    // Sem localStorage o orçamento vale apenas para a sessão atual.
+  }
+  syncBudgetInput();
+  renderMonthInsights();
+  showToast(monthlyBudgetCents > 0
+    ? `Orçamento mensal de ${formatCents(monthlyBudgetCents)} salvo neste aparelho.`
+    : 'Orçamento mensal removido.');
+}
+
+function renderBudgetProgress(summary = summarizeMonth(transactions, new Date())) {
+  const bar = document.getElementById('budget-progress-bar');
+  const text = document.getElementById('budget-progress-text');
+  if (!bar || !text) return;
+  if (monthlyBudgetCents <= 0) {
+    bar.style.width = '0%';
+    bar.className = 'h-full rounded-full bg-primary theme-transition transition-all duration-500';
+    text.textContent = 'Defina um orçamento mensal para acompanhar seus gastos.';
+    return;
+  }
+  const percent = Math.min(150, Math.round((summary.expenseCents / monthlyBudgetCents) * 100));
+  const remainingCents = monthlyBudgetCents - summary.expenseCents;
+  bar.style.width = `${Math.min(100, percent)}%`;
+  bar.className = `h-full rounded-full transition-all duration-500 ${percent > 100 ? 'bg-rose-500' : percent >= 80 ? 'bg-amber-500' : 'bg-emerald-500'}`;
+  text.textContent = remainingCents >= 0
+    ? `Você usou ${percent}% do orçamento — restam ${formatCents(remainingCents)} neste mês.`
+    : `Você passou do orçamento em ${formatCents(Math.abs(remainingCents))} (${percent}% usado).`;
+}
+
+function renderHomeAlerts() {
+  const section = document.getElementById('home-alerts-section');
+  const list = document.getElementById('home-alerts-list');
+  if (!section || !list) return;
+  const alerts = buildFinancialAlerts({
+    installments,
+    insurances,
+    transactions,
+    bankingState,
+    now: new Date(),
+  });
+  if (!alerts.length) {
+    section.classList.add('hidden');
+    list.innerHTML = '';
+    return;
+  }
+  const styles = {
+    danger: 'border-rose-200 bg-rose-50 text-rose-700',
+    warning: 'border-amber-200 bg-amber-50 text-amber-800',
+    info: 'border-sky-200 bg-sky-50 text-sky-800',
+  };
+  section.classList.remove('hidden');
+  list.innerHTML = alerts.slice(0, 4).map(alert => {
+    const style = styles[alert.level] || styles.info;
+    return `
+      <div class="p-3 rounded-2xl border ${style} flex items-start gap-2.5">
+        <i data-lucide="${escapeHTML(alert.icon)}" class="w-4 h-4 shrink-0 mt-0.5"></i>
+        <div class="min-w-0">
+          <p class="text-[11px] font-bold leading-snug">${escapeHTML(alert.title)}</p>
+          <p class="text-[10px] leading-relaxed opacity-90 mt-0.5">${escapeHTML(alert.message)}</p>
+        </div>
+      </div>
+    `;
+  }).join('');
+  renderIcons();
+}
+
+function renderMonthInsights() {
+  const summary = summarizeMonth(transactions, new Date());
+  const setText = (id, text) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = text;
+  };
+  const signedCents = cents => `${cents >= 0 ? '+' : '-'}${formatCents(Math.abs(cents))}`;
+
+  setText('home-month-income', formatCents(summary.incomeCents));
+  setText('home-month-expense', formatCents(summary.expenseCents));
+  setText('home-month-result', `Resultado: ${signedCents(summary.resultCents)}`);
+
+  const parts = [];
+  if (summary.expenseChangePercent !== null) {
+    const direction = summary.expenseChangePercent >= 0 ? 'aumentaram' : 'diminuíram';
+    parts.push(`As saídas ${direction} ${Math.abs(summary.expenseChangePercent)}% em relação ao mês anterior.`);
+  } else if (summary.expenseCents > 0) {
+    parts.push('Este é o primeiro mês com gastos registrados.');
+  } else {
+    parts.push('Nenhum gasto registrado neste mês até agora.');
+  }
+  setText('home-month-comparison', parts.join(' '));
+
+  const categoryEl = document.getElementById('home-category-insights');
+  if (categoryEl) {
+    categoryEl.textContent = '';
+    if (!summary.byCategory.length) {
+      const empty = document.createElement('p');
+      empty.className = 'text-[10px] text-slate-400';
+      empty.textContent = 'Sem gastos categorizados neste mês.';
+      categoryEl.appendChild(empty);
+    } else {
+      summary.byCategory.slice(0, 4).forEach(item => {
+        const row = document.createElement('div');
+        row.innerHTML = `
+          <div class="flex items-center justify-between text-[10px] font-semibold text-slate-600">
+            <span>${escapeHTML(item.category)}</span>
+            <span>${formatCents(item.cents)} • ${item.percent}%</span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-1">
+            <div class="h-full bg-primary rounded-full" style="width: ${Math.min(100, Math.max(2, item.percent))}%"></div>
+          </div>
+        `;
+        categoryEl.appendChild(row);
+      });
+    }
+  }
+
+  renderBudgetProgress(summary);
+  renderHomeAlerts();
 }
 
 function renderGoals() {
@@ -1977,7 +2659,7 @@ function renderGoals() {
   renderIcons();
 }
 
-function addGoalProgress(goalId, amountCents = 10000) {
+async function addGoalProgress(goalId, amountCents = 10000) {
   const goal = goals.find(item => item.id === goalId);
   if (!goal) return;
   const remainingCents = goal.targetCents - goal.currentCents;
@@ -1986,17 +2668,44 @@ function addGoalProgress(goalId, amountCents = 10000) {
     return;
   }
   const depositCents = Math.min(amountCents, remainingCents);
-  if (depositCents > getCurrentBalanceCents()) {
-    showToast('Saldo insuficiente para guardar na meta. Deposite primeiro!', true);
+  try {
+    await runFinancialRpc('aportar_meta', { p_meta_id: goalId, p_valor_centavos: depositCents });
+    showToast(`+ ${formatCents(depositCents)} guardado em "${goal.title}"!`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+async function promptCreateGoal() {
+  if (!userProfile.email) {
+    showToast('Entre na conta para criar metas.', true);
     return;
   }
-  goal.currentCents += depositCents;
-  addTransaction({ title: `Guardado: ${goal.title}`, amountCents: depositCents, type: 'saida' });
-  persistCurrentUserData();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderGoals();
-  showToast(`+ ${formatCents(depositCents)} guardado em "${goal.title}"!`);
+  const titleInput = window.prompt('Nome da nova meta (ex.: Viagem dos sonhos):');
+  if (titleInput === null) return;
+  const title = titleInput.trim();
+  if (title.length < 2) {
+    showToast('Informe um nome de meta com pelo menos 2 caracteres.', true);
+    return;
+  }
+  const targetInput = window.prompt('Valor alvo da meta em R$ (ex.: 1500,00):', '1000,00');
+  if (targetInput === null) return;
+  const targetCents = parseAmountToCents(targetInput);
+  if (!Number.isFinite(targetCents) || targetCents <= 0) {
+    showToast('Informe um valor alvo válido maior que zero.', true);
+    return;
+  }
+  try {
+    await callSupabaseRpc('criar_meta', {
+      p_titulo: title.slice(0, 120),
+      p_valor_alvo_centavos: Math.round(targetCents),
+      p_icone: 'target',
+    });
+    await refreshRemoteAccount();
+    showToast(`Meta "${title}" criada com sucesso!`);
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
 function createTransactionRow(tx, allowDelete = false) {
@@ -2059,8 +2768,15 @@ function renderRecentTransactions() {
 }
 
 function setHistoryFilter(filter) {
-  historyFilter = filter;
+  historyFilter = ['todas', 'entrada', 'saida'].includes(filter) ? filter : 'todas';
+  historyVisibleCount = 10;
   updateFilterPillsUI();
+  renderHistory();
+}
+
+function setHistoryPeriod(period) {
+  historyPeriod = ['tudo', '7d', '30d', 'mes'].includes(period) ? period : 'tudo';
+  historyVisibleCount = 10;
   renderHistory();
 }
 
@@ -2074,44 +2790,119 @@ function updateFilterPillsUI() {
   });
 }
 
+function updateHistoryPeriodPillsUI() {
+  ['tudo', '7d', '30d', 'mes'].forEach(period => {
+    const btn = document.getElementById(`history-period-${period}`);
+    if (!btn) return;
+    btn.className = period === historyPeriod
+      ? 'period-pill px-3 py-1.5 rounded-full text-[11px] font-bold bg-primary text-white shadow-xs transition shrink-0'
+      : 'period-pill px-3 py-1.5 rounded-full text-[11px] font-bold bg-card text-slate-600 hover:bg-slate-100 transition shrink-0';
+  });
+}
+
+function getFilteredHistoryTransactions() {
+  const searchInput = document.getElementById('search-input');
+  return filterTransactions(transactions, {
+    type: historyFilter,
+    search: searchInput ? searchInput.value : '',
+    period: historyPeriod,
+    now: new Date(),
+  });
+}
+
 function renderHistory() {
-  const searchTerm = document.getElementById('search-input').value.toLowerCase().trim();
   const container = document.getElementById('full-history-list');
   const badge = document.getElementById('history-count-badge');
-  const filtered = transactions.filter(tx => {
-    const matchesType = historyFilter === 'todas' || tx.type === historyFilter;
-    const haystack = `${tx.title} ${tx.category}`.toLowerCase();
-    return matchesType && haystack.includes(searchTerm);
-  });
+  if (!container || !badge) return;
+  updateFilterPillsUI();
+  updateHistoryPeriodPillsUI();
 
+  const filtered = getFilteredHistoryTransactions();
   badge.textContent = `${filtered.length} ${filtered.length === 1 ? 'item' : 'itens'}`;
   container.textContent = '';
+
+  const loadMoreWrap = document.getElementById('history-load-more-wrap');
+  const loadMoreBtn = document.getElementById('history-load-more-btn');
 
   if (filtered.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'p-8 text-center';
     empty.innerHTML = `
       <p class="text-sm font-semibold text-slate-600">Nenhuma movimentação encontrada</p>
-      <p class="text-xs text-slate-400 mt-1">Seu extrato está vazio ou sem resultados para o filtro.</p>
+      <p class="text-xs text-slate-400 mt-1">Seu extrato está vazio ou sem resultados para os filtros escolhidos.</p>
     `;
     container.appendChild(empty);
+    loadMoreWrap?.classList.add('hidden');
     return;
   }
 
-  filtered.forEach(tx => container.appendChild(createTransactionRow(tx, true)));
+  const groups = groupTransactionsByMonth(filtered);
+  let remaining = Math.max(1, historyVisibleCount);
+  let rendered = 0;
+
+  for (const group of groups) {
+    if (remaining <= 0) break;
+    const items = group.items.slice(0, remaining);
+    remaining -= items.length;
+
+    const header = document.createElement('div');
+    header.className = 'px-3.5 py-2.5 bg-card-sec theme-transition flex items-center justify-between gap-2 flex-wrap';
+    header.innerHTML = `
+      <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500">${escapeHTML(group.label)}</span>
+      <span class="text-[10px] font-semibold text-slate-400">+${formatCents(group.incomeCents)} • -${formatCents(group.expenseCents)}</span>
+    `;
+    container.appendChild(header);
+
+    items.forEach(tx => {
+      const row = createTransactionRow(tx, true);
+      row.classList.add('border-b', 'border-slate-100');
+      container.appendChild(row);
+    });
+    rendered += items.length;
+  }
+
+  const remainingCount = Math.max(0, filtered.length - rendered);
+  if (loadMoreWrap && loadMoreBtn) {
+    loadMoreWrap.classList.toggle('hidden', remainingCount <= 0);
+    loadMoreBtn.textContent = remainingCount > 0
+      ? `Carregar mais movimentações (${remainingCount} restantes)`
+      : 'Carregar mais movimentações';
+  }
   renderIcons();
 }
 
-function deleteTransaction(id) {
-  const initialBalance = getCurrentBalanceCents();
-  const removed = transactions.find(tx => tx.id === id);
-  transactions = transactions.filter(tx => tx.id !== id);
-  persistCurrentUserData();
-  updateSummaryUI();
-  renderRecentTransactions();
+function loadMoreHistory() {
+  historyVisibleCount += 10;
   renderHistory();
-  const delta = getCurrentBalanceCents() - initialBalance;
-  showToast(delta === 0 ? 'Lançamento removido do extrato.' : `Lançamento removido. Saldo ajustado em ${formatCents(delta)}.`);
+}
+
+function exportHistoryCsv() {
+  const filtered = getFilteredHistoryTransactions();
+  if (!filtered.length) {
+    showToast('Não há movimentações para exportar com os filtros atuais.', true);
+    return;
+  }
+  const csv = transactionsToCsv(filtered);
+  const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `extrato-vorcaro-${new Date().toISOString().slice(0, 10)}.csv`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`${filtered.length} ${filtered.length === 1 ? 'lançamento exportado' : 'lançamentos exportados'} em CSV.`);
+}
+
+async function deleteTransaction(id) {
+  try {
+    await callSupabaseRpc('excluir_transacao', { p_transacao_id: id });
+    await refreshRemoteAccount();
+    showToast('Lançamento removido do extrato.');
+  } catch (error) {
+    showToast(error.message, true);
+  }
 }
 
 function setQuickAmount(amount) {
@@ -2158,67 +2949,243 @@ function selectCategory(categoryName) {
   renderCategorySelector();
 }
 
-function handleAddTransaction(event) {
+async function handleAddTransaction(event) {
   event.preventDefault();
   const amountCents = parseAmountToCents(document.getElementById('input-amount').value);
   const title = document.getElementById('input-title').value.trim();
+  if (!title) return showToast('Informe uma descrição para o lançamento.', true);
+  if (!Number.isFinite(amountCents) || amountCents <= 0) return showToast('Digite um valor válido maior que zero.', true);
+  if (selectedType === 'saida' && amountCents > getCurrentBalanceCents()) return showToast('Saldo insuficiente para esta despesa!', true);
 
-  if (!title) {
-    showToast('Informe uma descrição para o lançamento.', true);
-    return;
+  try {
+    await addTransaction({ title, amountCents, type: selectedType, category: selectedCategory });
+    document.getElementById('input-amount').value = '';
+    document.getElementById('input-title').value = '';
+    showToast(`${selectedType === 'entrada' ? 'Depósito' : 'Despesa'} registrado(a) no Banco Vorcaro!`);
+    switchScreen('home');
+  } catch (error) {
+    showToast(error.message, true);
   }
-  if (!Number.isFinite(amountCents) || amountCents <= 0) {
-    showToast('Digite um valor válido maior que zero.', true);
-    return;
-  }
-  if (selectedType === 'saida' && amountCents > getCurrentBalanceCents()) {
-    showToast('Saldo insuficiente para esta despesa!', true);
-    return;
-  }
-
-  addTransaction({ title, amountCents, type: selectedType, category: selectedCategory });
-  document.getElementById('input-amount').value = '';
-  document.getElementById('input-title').value = '';
-  persistCurrentUserData();
-  updateSummaryUI();
-  renderRecentTransactions();
-  renderHistory();
-  showToast(`${selectedType === 'entrada' ? 'Depósito' : 'Despesa'} registrado(a) no Banco Vorcaro!`);
-  switchScreen('home');
 }
 
-function resetDemoData() {
+async function resetDemoData() {
+  if (!userProfile.email) return showToast('Entre na conta para resetar os dados.', true);
+  if (!window.confirm('Resetar todas as transações, metas e produtos desta conta de demonstração?')) return;
+  try {
+    await callSupabaseRpc('resetar_conta');
+    await refreshRemoteAccount();
+    showToast('Dados de demonstração resetados.');
+  } catch (error) {
+    showToast(error.message, true);
+  }
+}
+
+function runSimulator(event, type = 'compound') {
+  event?.preventDefault?.();
+  const readCents = id => parseAmountToCents(document.getElementById(id)?.value || '');
+  const readNumber = id => Number(String(document.getElementById(id)?.value ?? '').replace(',', '.'));
+  const output = id => document.getElementById(id);
+
+  try {
+    if (type === 'compound') {
+      const result = simulateCompoundInterest({
+        initialCents: readCents('sim-compound-initial') || 0,
+        monthlyCents: readCents('sim-compound-monthly') || 0,
+        annualRate: readNumber('sim-compound-rate') / 100,
+        months: readNumber('sim-compound-months'),
+      });
+      const el = output('sim-compound-result');
+      if (el) el.innerHTML = `
+        <div class="p-3 rounded-xl bg-card-sec space-y-1">
+          <p>Em <strong>${result.months} meses</strong> você terá <strong class="text-primary">${formatCents(result.finalCents)}</strong>.</p>
+          <p>Total investido: ${formatCents(result.investedCents)}</p>
+          <p>Juros compostos: <strong class="text-emerald-600">${formatCents(result.interestCents)}</strong></p>
+        </div>
+      `;
+      return result;
+    }
+    if (type === 'loan') {
+      const result = simulateLoan({
+        principalCents: readCents('sim-loan-amount') || 0,
+        monthlyRate: readNumber('sim-loan-rate') / 100,
+        months: readNumber('sim-loan-months'),
+        system: output('sim-loan-system')?.value === 'sac' ? 'sac' : 'price',
+      });
+      const el = output('sim-loan-result');
+      if (el) el.innerHTML = `
+        <div class="p-3 rounded-xl bg-card-sec space-y-1">
+          <p>Sistema <strong>${result.system === 'sac' ? 'SAC' : 'PRICE'}</strong> em <strong>${result.months}x</strong>.</p>
+          <p>${result.firstInstallmentCents === result.lastInstallmentCents
+            ? `Parcela fixa: <strong class="text-primary">${formatCents(result.firstInstallmentCents)}</strong>`
+            : `1ª parcela: <strong class="text-primary">${formatCents(result.firstInstallmentCents)}</strong> • última: ${formatCents(result.lastInstallmentCents)}`}</p>
+          <p>Total pago: ${formatCents(result.totalCents)} • Juros: <strong class="text-rose-600">${formatCents(result.interestCents)}</strong></p>
+        </div>
+      `;
+      return result;
+    }
+    if (type === 'retirement') {
+      const result = projectRetirement({
+        currentAge: readNumber('sim-ret-age'),
+        retirementAge: readNumber('sim-ret-target'),
+        monthlyCents: readCents('sim-ret-monthly') || 0,
+        annualRate: readNumber('sim-ret-rate') / 100,
+      });
+      const el = output('sim-ret-result');
+      if (el) el.innerHTML = `
+        <div class="p-3 rounded-xl bg-card-sec space-y-1">
+          <p>Dos <strong>${result.currentAge}</strong> aos <strong>${result.retirementAge}</strong> anos (${result.years} anos, ${result.months} meses).</p>
+          <p>Patrimônio projetado: <strong class="text-primary">${formatCents(result.finalCents)}</strong></p>
+          <p>Total aportado: ${formatCents(result.investedCents)} • Juros: <strong class="text-emerald-600">${formatCents(result.interestCents)}</strong></p>
+        </div>
+      `;
+      return result;
+    }
+    if (type === 'compare') {
+      const ranked = compareInvestmentProducts({
+        principalCents: readCents('sim-compare-amount') || 0,
+        months: readNumber('sim-compare-months'),
+        cdiAnnualRate: Number(bankingState.cdiAnnualRate) || 0.10,
+      });
+      const el = output('sim-compare-result');
+      if (el) {
+        el.innerHTML = `
+          <div class="space-y-2">
+            ${ranked.slice(0, 8).map((item, index) => `
+              <div class="p-2.5 rounded-xl bg-card-sec flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="text-[11px] font-bold text-slate-700 truncate">${index + 1}. ${escapeHTML(item.name)}</p>
+                  <p class="text-[10px] text-slate-500">${escapeHTML(item.bank)} • ${escapeHTML(item.rateLabel)}</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-[11px] font-extrabold text-primary">${formatCents(item.finalCents)}</p>
+                  <p class="text-[10px] text-emerald-600">+${formatCents(item.profitCents)}</p>
+                </div>
+              </div>
+            `).join('')}
+            <p class="text-[10px] text-slate-400">Mostrando os ${Math.min(8, ranked.length)} melhores de ${ranked.length} produtos para o prazo informado.</p>
+          </div>
+        `;
+      }
+      return ranked;
+    }
+  } catch (error) {
+    showToast(error.message || 'Não foi possível concluir a simulação.', true);
+    return null;
+  }
+  return null;
+}
+
+function exportAccountBackup() {
   if (!userProfile.email) {
-    showToast('Entre na conta para resetar os dados.', true);
+    showToast('Entre na conta para exportar seus dados.', true);
     return;
   }
-  if (!window.confirm('Resetar todas as transações, metas e produtos desta conta de demonstração?')) return;
-
-  transactions = [];
-  goals = getDefaultGoals();
-  bankingState = getDefaultBankingState();
-  persistCurrentUserData();
-  syncBankingUI();
-  updateSummaryUI();
-  renderGoals();
-  renderRecentTransactions();
-  renderHistory();
-  updateTransferBalanceUI();
-  showToast('Dados de demonstração resetados.');
+  const payload = {
+    app: 'Banco Vorcaro',
+    exportedAt: new Date().toISOString(),
+    disclaimer: 'Simulação educacional — nenhum valor é real. O arquivo não contém senhas nem tokens.',
+    profile: {
+      name: userProfile.name,
+      email: userProfile.email,
+      pixDailyLimitCents: userProfile.pixDailyLimitCents,
+    },
+    settings: {
+      theme: currentTheme,
+      displayMode: currentDisplayMode,
+      monthlyBudgetCents,
+    },
+    bankingState,
+    transactions,
+    goals,
+    investments,
+    loans,
+    installments,
+    insurances,
+    cashbacks,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `backup-vorcaro-${new Date().toISOString().slice(0, 10)}.json`;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast('Backup dos seus dados exportado em JSON.');
 }
 
 function toggleAIChat(open) {
   const modal = document.getElementById('ai-chat-modal');
-  modal.classList.toggle('hidden', !open);
-  if (open) {
+  if (!modal) return;
+  const shouldOpen = Boolean(open);
+  const wasHidden = modal.classList.contains('hidden');
+  if (shouldOpen && wasHidden) rememberModalTrigger('ai-chat-modal');
+  modal.classList.toggle('hidden', !shouldOpen);
+  modal.setAttribute('aria-hidden', shouldOpen ? 'false' : 'true');
+  document.getElementById('floating-ai-btn')?.setAttribute('aria-expanded', String(shouldOpen));
+  if (shouldOpen) {
     renderIcons();
-    setTimeout(() => document.getElementById('ai-chat-input').focus(), 150);
+    setTimeout(() => document.getElementById('ai-chat-input')?.focus(), 150);
+  } else if (!wasHidden) {
+    restoreModalFocus('ai-chat-modal');
   }
 }
 
 function sendQuickAIQuestion(questionText) {
   document.getElementById('ai-chat-input').value = questionText;
   handleAIChatSubmit(new Event('submit', { cancelable: true }));
+}
+
+function startAIVoiceInput() {
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!Recognition) {
+    showToast('Reconhecimento de voz não está disponível neste navegador. Digite sua pergunta.', true);
+    return;
+  }
+  if (aiVoiceRecognition) {
+    try { aiVoiceRecognition.stop(); } catch { /* noop */ }
+    aiVoiceRecognition = null;
+    return;
+  }
+  const recognition = new Recognition();
+  recognition.lang = 'pt-BR';
+  recognition.interimResults = false;
+  recognition.maxAlternatives = 1;
+  const voiceBtn = document.getElementById('ai-voice-btn');
+
+  recognition.onstart = () => {
+    aiVoiceRecognition = recognition;
+    voiceBtn?.classList.add('bg-primary', 'text-white', 'animate-pulse');
+    showToast('Ouvindo... Fale sua pergunta para a Vorcaro IA.');
+  };
+  recognition.onresult = event => {
+    const transcript = String(event.results?.[0]?.[0]?.transcript || '').trim();
+    if (transcript) {
+      const input = document.getElementById('ai-chat-input');
+      if (input) {
+        input.value = transcript;
+        input.focus();
+      }
+      showToast('Pergunta capturada por voz! Revise e envie.');
+    }
+  };
+  recognition.onerror = event => {
+    if (event?.error !== 'aborted') {
+      showToast('Não foi possível capturar o áudio. Tente novamente ou digite sua pergunta.', true);
+    }
+  };
+  recognition.onend = () => {
+    aiVoiceRecognition = null;
+    voiceBtn?.classList.remove('bg-primary', 'text-white', 'animate-pulse');
+  };
+
+  try {
+    recognition.start();
+  } catch {
+    aiVoiceRecognition = null;
+    showToast('Não foi possível iniciar o reconhecimento de voz.', true);
+  }
 }
 
 function appendAIChatMessage(text, isUser = false) {
@@ -2237,14 +3204,52 @@ function appendAIChatMessage(text, isUser = false) {
     const formatted = escapeHTML(text)
       .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
       .replace(/\n/g, '<br>');
+    const rawText = String(text ?? '');
     wrapper.innerHTML = `
       <div class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center shrink-0 mt-0.5">
         <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
       </div>
-      <div class="bg-white border border-slate-200/80 rounded-2xl rounded-tl-xs px-3.5 py-2.5 text-xs text-slate-700 shadow-2xs max-w-[85%] leading-relaxed">
-        ${formatted}
+      <div class="flex flex-col gap-1.5 max-w-[85%]">
+        <div class="bg-white border border-slate-200/80 rounded-2xl rounded-tl-xs px-3.5 py-2.5 text-xs text-slate-700 shadow-2xs leading-relaxed">
+          ${formatted}
+        </div>
+        <div class="flex items-center gap-1.5 pl-0.5">
+          <button type="button" data-ai-action="copy" aria-label="Copiar resposta da IA"
+            class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-[10px] font-semibold text-slate-500 hover:text-primary hover:border-primary flex items-center gap-1 transition">
+            <i data-lucide="copy" class="w-3 h-3"></i> Copiar
+          </button>
+          <button type="button" data-ai-action="up" aria-label="Resposta útil"
+            class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-emerald-600 hover:border-emerald-300 flex items-center gap-1 transition">
+            <i data-lucide="thumbs-up" class="w-3 h-3"></i>
+          </button>
+          <button type="button" data-ai-action="down" aria-label="Resposta não foi útil"
+            class="px-2 py-1 rounded-lg bg-white border border-slate-200 text-slate-500 hover:text-rose-600 hover:border-rose-300 flex items-center gap-1 transition">
+            <i data-lucide="thumbs-down" class="w-3 h-3"></i>
+          </button>
+        </div>
       </div>
     `;
+    const actionBar = wrapper.querySelector('[data-ai-action="copy"]')?.parentElement;
+    wrapper.querySelector('[data-ai-action="copy"]')?.addEventListener('click', () => {
+      copyTextToClipboard(rawText, 'Resposta copiada!');
+    });
+    wrapper.querySelectorAll('[data-ai-action="up"], [data-ai-action="down"]').forEach(button => {
+      button.addEventListener('click', () => {
+        const action = button.getAttribute('data-ai-action');
+        actionBar?.querySelectorAll('[data-ai-action]').forEach(btn => {
+          if (btn === button) return;
+          btn.classList.remove('bg-emerald-50', 'text-emerald-600', 'border-emerald-300', 'bg-rose-50', 'text-rose-600', 'border-rose-300');
+        });
+        button.classList.remove('bg-emerald-50', 'text-emerald-600', 'border-emerald-300', 'bg-rose-50', 'text-rose-600', 'border-rose-300');
+        if (action === 'up') {
+          button.classList.add('bg-emerald-50', 'text-emerald-600', 'border-emerald-300');
+          showToast('Obrigado pelo feedback! 💜');
+        } else {
+          button.classList.add('bg-rose-50', 'text-rose-600', 'border-rose-300');
+          showToast('Obrigado por avisar. Tente reformular a pergunta.');
+        }
+      });
+    });
   }
 
   container.appendChild(wrapper);
@@ -2256,15 +3261,18 @@ function showAITypingIndicator() {
   const container = document.getElementById('ai-chat-messages');
   const typing = document.createElement('div');
   typing.id = 'ai-typing-indicator';
+  typing.setAttribute('role', 'status');
+  typing.setAttribute('aria-live', 'polite');
+  typing.setAttribute('aria-label', 'Vorcaro IA está digitando');
   typing.className = 'flex items-start gap-2.5';
   typing.innerHTML = `
-    <div class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center shrink-0">
+    <div class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center shrink-0 mt-0.5">
       <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
     </div>
-    <div class="bg-white border border-slate-200/80 rounded-2xl rounded-tl-xs px-4 py-3 flex items-center gap-1.5 shadow-2xs">
-      <span class="w-1.5 h-1.5 rounded-full bg-primary typing-dot"></span>
-      <span class="w-1.5 h-1.5 rounded-full bg-primary typing-dot"></span>
-      <span class="w-1.5 h-1.5 rounded-full bg-primary typing-dot"></span>
+    <div class="bg-primary-light rounded-2xl rounded-tl-xs px-4 py-3 flex items-center gap-1.5">
+      <span class="typing-dot w-1.5 h-1.5 rounded-full bg-primary"></span>
+      <span class="typing-dot w-1.5 h-1.5 rounded-full bg-primary"></span>
+      <span class="typing-dot w-1.5 h-1.5 rounded-full bg-primary"></span>
     </div>
   `;
   container.appendChild(typing);
@@ -2276,65 +3284,180 @@ function removeAITypingIndicator() {
   document.getElementById('ai-typing-indicator')?.remove();
 }
 
+function getCurrentAIContractScreen() {
+  // A tela de serviços depende da aba ativa (Cofrinho, Cartão, Boletos...).
+  if (currentScreen === 'services') {
+    const visiblePanel = document.querySelector('[id^="srv-panel-"]:not(.hidden)');
+    const tab = visiblePanel ? visiblePanel.id.replace('srv-panel-', '') : '';
+    const serviceMap = {
+      cofrinho: 'cofrinho',
+      cartao: 'cartao',
+      boleto: 'boletos',
+      emprestimo: 'emprestimo',
+      seguros: 'seguros',
+      investimentos: 'investimentos',
+      cashback: 'home',
+    };
+    return serviceMap[tab] || 'home';
+  }
+  // Tela dedicada de investimentos
+  if (currentScreen === 'investments') return 'investimentos';
+  // Demais telas do app são mapeadas pelo contrato (js/ai-contract.js).
+  return currentScreen;
+}
+
 function buildVorcaroAIContext() {
-  return {
-    userName: userProfile.name,
-    isLogged: Boolean(userProfile.email),
-    balanceCents: getCurrentBalanceCents(),
-    cofrinhoBalanceCents: bankingState.cofrinhoBalanceCents,
-    cofrinhoEarnedCents: bankingState.cofrinhoEarnedCents,
-    walletUSDCents: bankingState.walletUSDCents,
-    walletEURCents: bankingState.walletEURCents,
+  const isLogged = Boolean(userProfile.email);
+  const context = {
+    isLogged,
+    currentScreen: getCurrentAIContractScreen(),
+    now: new Date().toISOString(),
+    // Cotações públicas ficam disponíveis tanto no login quanto na conta.
     quoteUSDCents: bankingState.quoteUSDCents,
     quoteEURCents: bankingState.quoteEURCents,
-    cardInvoiceCents: bankingState.cardInvoiceCents,
-    dailyPixLimitCents: userProfile.pixDailyLimitCents || DEFAULT_PIX_DAILY_LIMIT_CENTS,
-    usedPixTodayCents: getUsedPixTodayCents(),
-    goals,
-    transactions,
     formatCents,
     formatForeignCents,
   };
-}
 
-// Fallback local: responde com a base de conhecimento treinada da Vorcaro IA.
-function getLocalVorcaroFallbackResponse(question) {
-  return answerVorcaroQuestion(question, buildVorcaroAIContext());
-}
-
-async function callVorcaroAI(question) {
-  if (!AI_PROXY_URL) {
-    await new Promise(resolve => setTimeout(resolve, 300));
-    return getLocalVorcaroFallbackResponse(question);
+  if (isLogged) {
+    context.userName = userProfile.name;
+    context.balanceCents = getCurrentBalanceCents();
+    context.cofrinhoBalanceCents = bankingState.cofrinhoBalanceCents;
+    context.cofrinhoEarnedCents = bankingState.cofrinhoEarnedCents;
+    context.walletUSDCents = bankingState.walletUSDCents;
+    context.walletEURCents = bankingState.walletEURCents;
+    context.cardInvoiceCents = bankingState.cardInvoiceCents;
+    context.pixDailyLimitCents = userProfile.pixDailyLimitCents || DEFAULT_PIX_DAILY_LIMIT_CENTS;
+    context.usedPixTodayCents = getUsedPixTodayCents();
+    context.goals = goals;
+    context.transactions = transactions;
+    context.investments = investments;
+    context.loans = loans;
+    context.installments = installments;
+    context.insurances = insurances;
+    context.cashbacks = cashbacks;
   }
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 10000);
-    const response = await fetch(AI_PROXY_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        question,
-        locale: 'pt-BR',
-        context: {
-          balanceCents: getCurrentBalanceCents(),
-          cofrinhoBalanceCents: bankingState.cofrinhoBalanceCents,
-          walletUSDCents: bankingState.walletUSDCents,
-          walletEURCents: bankingState.walletEURCents,
-          goalsCount: goals.length,
-        },
-      }),
-      signal: controller.signal,
+
+  return context;
+}
+
+// Executor seguro das ações da IA: apenas navegação, por toque do cliente.
+function navigateFromAI(screen) {
+  toggleAIChat(false);
+  switch (screen) {
+    case 'extrato':
+      switchScreen('history');
+      break;
+    case 'pix':
+      openPixTab('transfer');
+      break;
+    case 'cofrinho':
+      openServicesTab('cofrinho');
+      break;
+    case 'cambio':
+      switchScreen('exchange');
+      break;
+    case 'cartao':
+      openServicesTab('cartao');
+      break;
+    case 'boletos':
+      openServicesTab('boleto');
+      break;
+    case 'emprestimo':
+      openServicesTab('emprestimo');
+      break;
+    case 'seguros':
+      openServicesTab('seguros');
+      break;
+    case 'investimentos':
+      openServicesTab('investimentos');
+      break;
+    case 'metas':
+      switchScreen('home');
+      setTimeout(() => document.getElementById('goals-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 250);
+      break;
+    case 'perfil':
+      switchScreen('profile');
+      break;
+    case 'instalar':
+      switchScreen('mobile');
+      break;
+    case 'simuladores':
+      switchScreen('simulators');
+      break;
+    case 'home':
+    default:
+      switchScreen('home');
+  }
+}
+
+function renderAIResponseControls(response) {
+  const container = document.getElementById('ai-chat-controls');
+  if (!container) return;
+
+  container.innerHTML = '';
+  const suggestions = Array.isArray(response.suggestions) ? response.suggestions : [];
+  const actions = Array.isArray(response.actions) ? response.actions : [];
+  container.classList.toggle('hidden', suggestions.length === 0 && actions.length === 0);
+
+  actions.forEach(action => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'px-3 py-1.5 rounded-full bg-primary text-white text-[11px] font-bold flex items-center gap-1 shrink-0 hover:opacity-90 active:scale-95 transition';
+    button.innerHTML = `<i data-lucide="arrow-right" class="w-3 h-3"></i> ${escapeHTML(AI_SCREEN_LABELS[action.screen] || 'Abrir')}`;
+    button.addEventListener('click', () => navigateFromAI(action.screen));
+    container.appendChild(button);
+  });
+
+  suggestions.forEach(suggestion => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'px-3 py-1.5 rounded-full bg-white border border-slate-200 text-[11px] font-semibold text-slate-700 hover:border-primary hover:text-primary shrink-0 transition';
+    button.textContent = suggestion;
+    button.addEventListener('click', () => {
+      document.getElementById('ai-chat-input').value = suggestion;
+      handleAIChatSubmit(new Event('submit', { cancelable: true }));
     });
-    clearTimeout(timeout);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const data = await response.json();
-    const reply = data.reply || data.text || data.message;
-    if (!reply) throw new Error('Resposta vazia');
-    return String(reply);
-  } catch {
-    return getLocalVorcaroFallbackResponse(question);
+    container.appendChild(button);
+  });
+
+  renderIcons();
+}
+
+// Limpa conversa e memória da IA (usado no logout e na troca de conta).
+function resetAIChatUI() {
+  vorcaroAI.reset();
+  activeAIResponse = null;
+  if (aiVoiceRecognition) {
+    try { aiVoiceRecognition.stop(); } catch { /* noop */ }
+    aiVoiceRecognition = null;
   }
+  const container = document.getElementById('ai-chat-messages');
+  if (container) {
+    container.innerHTML = `
+      <div class="flex items-start gap-2.5">
+        <div class="w-7 h-7 rounded-full bg-primary text-white flex items-center justify-center shrink-0 mt-0.5">
+          <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+        </div>
+        <div class="bg-white border border-slate-200/80 rounded-2xl rounded-tl-xs px-3.5 py-2.5 text-xs text-slate-700 shadow-2xs max-w-[85%] leading-relaxed">
+          Olá! Eu sou a <strong>Vorcaro IA</strong> 💜 Posso ajudar com <strong>saldo, Pix, Cofrinho, câmbio, cartão, boletos, empréstimo, seguros, metas e segurança</strong>. O Banco Vorcaro é uma simulação educacional e, por segurança, <strong>nunca peço sua senha</strong>. Como posso ajudar?
+        </div>
+      </div>`;
+  }
+  const controls = document.getElementById('ai-chat-controls');
+  if (controls) {
+    controls.innerHTML = '';
+    controls.classList.add('hidden');
+  }
+  renderIcons();
+}
+
+// Tempo mínimo que o indicador de "processando" (3 pontinhos) fica visível,
+// para que a animação seja percebida mesmo quando a resposta local é instantânea.
+const AI_TYPING_MIN_MS = 900;
+
+function wait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
 }
 
 async function handleAIChatSubmit(event) {
@@ -2344,13 +3467,38 @@ async function handleAIChatSubmit(event) {
   const question = input.value.trim();
   if (!question) return;
 
+  // Nunca exibimos nem enviamos o valor bruto de um dado sensível digitado.
+  const safeQuestion = containsSensitiveAIData(question) ? '[mensagem ocultada por segurança]' : question;
+
   input.value = '';
-  appendAIChatMessage(question, true);
+  appendAIChatMessage(safeQuestion, true);
   isAITyping = true;
   showAITypingIndicator();
-  const reply = await callVorcaroAI(question);
+
+  const startedAt = Date.now();
+
+  let response = null;
+  try {
+    response = await vorcaroAI.ask(question, buildVorcaroAIContext());
+  } catch {
+    response = null;
+  }
+
+  // Garante que os pontinhos de "processando" apareçam por tempo perceptível.
+  const elapsed = Date.now() - startedAt;
+  if (elapsed < AI_TYPING_MIN_MS) {
+    await wait(AI_TYPING_MIN_MS - elapsed);
+  }
+
   removeAITypingIndicator();
-  appendAIChatMessage(reply, false);
+  activeAIResponse = response;
+  if (response) {
+    appendAIChatMessage(response.reply, false);
+    renderAIResponseControls(response);
+  } else {
+    appendAIChatMessage('Não consegui responder agora. Pode reformular a pergunta? 😊', false);
+  }
+
   isAITyping = false;
   input.focus();
 }
@@ -2419,6 +3567,25 @@ function setupInputEnhancements() {
   if (registerName) registerName.autocomplete = 'name';
   const pixKey = document.getElementById('transfer-pix-key');
   if (pixKey) pixKey.autocomplete = 'off';
+
+  const moneySelectors = [
+    '#input-amount', '#transfer-amount', '#cofrinho-amount', '#card-charge-amount',
+    '#pix-cc-amount', '#boleto-amount', '#loan-amount', '#exchange-foreign-amount',
+    '#redeem-partial-amount', '#budget-input', '#sim-compound-initial', '#sim-compound-monthly',
+    '#sim-loan-amount', '#sim-ret-monthly', '#sim-compare-amount',
+  ];
+  moneySelectors.forEach(selector => {
+    document.querySelectorAll(selector).forEach(input => {
+      input.addEventListener('blur', () => {
+        const raw = String(input.value || '').trim();
+        if (!raw) return;
+        const cents = parseAmountToCents(raw);
+        if (Number.isFinite(cents) && cents > 0) {
+          input.value = (cents / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+      });
+    });
+  });
 }
 
 function setupBackNavigation() {
@@ -2429,7 +3596,7 @@ function setupBackNavigation() {
     }
     const screen = event.state?.screen;
     if (screen && screen !== currentScreen) {
-      const screens = ['home', 'transfer', 'add', 'exchange', 'services', 'history', 'profile', 'mobile'];
+      const screens = ['home', 'transfer', 'add', 'exchange', 'services', 'investments', 'history', 'simulators', 'profile', 'mobile'];
       if (screens.includes(screen)) {
         currentScreen = screen;
         switchScreen(screen, { replaceHistory: true });
@@ -2458,8 +3625,33 @@ function registerServiceWorker() {
   if (!('serviceWorker' in navigator)) return;
   if (window.Capacitor?.isNativePlatform()) return;
   if (!/^https?:$/.test(location.protocol)) return;
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  let reloadingForUpdate = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    if (reloadingForUpdate) return;
+    reloadingForUpdate = true;
+    showToast('Nova versão do Banco Vorcaro aplicada. Atualizando...');
+    setTimeout(() => window.location.reload(), 600);
+  });
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register(new URL('sw.js', document.baseURI).href).catch(() => {
+    navigator.serviceWorker.register(new URL('sw.js', document.baseURI).href).then(registration => {
+      const notifyUpdate = () => {
+        if (navigator.serviceWorker.controller) {
+          showToast('Nova versão disponível. Ela será aplicada ao recarregar o app.');
+        }
+      };
+      if (registration.waiting) notifyUpdate();
+      registration.addEventListener('updatefound', () => {
+        const worker = registration.installing;
+        worker?.addEventListener('statechange', () => {
+          if (worker.state === 'installed') notifyUpdate();
+        });
+      });
+    }).catch(() => {
       // O app continua funcionando mesmo se o service worker não registrar.
     });
   });
@@ -2498,6 +3690,7 @@ window.handleTransfer = handleTransfer;
 window.toggleAIChat = toggleAIChat;
 window.sendQuickAIQuestion = sendQuickAIQuestion;
 window.handleAIChatSubmit = handleAIChatSubmit;
+window.navigateFromAI = navigateFromAI;
 window.selectTransactionType = selectTransactionType;
 window.setQuickAmount = setQuickAmount;
 window.handleAddTransaction = handleAddTransaction;
@@ -2545,12 +3738,29 @@ window.copyRandomPixKey = copyRandomPixKey;
 window.parcelCardInvoice = parcelCardInvoice;
 window.investProduct = investProduct;
 window.claimCashbackReward = claimCashbackReward;
+window.openInvestmentRedeemModal = openInvestmentRedeemModal;
+window.closeInvestmentRedeemModal = closeInvestmentRedeemModal;
+window.confirmRedeemInvestment = confirmRedeemInvestment;
+window.fetchRealExchangeRates = fetchRealExchangeRates;
+window.promptCreateGoal = promptCreateGoal;
+window.setHistoryPeriod = setHistoryPeriod;
+window.exportHistoryCsv = exportHistoryCsv;
+window.loadMoreHistory = loadMoreHistory;
+window.runSimulator = runSimulator;
+window.exportAccountBackup = exportAccountBackup;
+window.startAIVoiceInput = startAIVoiceInput;
+window.saveMonthlyBudget = saveMonthlyBudget;
 
 window.addEventListener('DOMContentLoaded', async () => {
-  accounts = loadAccountsMap();
-  await migrateLegacyPasswords();
+  legacyAccountsDetected = detectLegacyAccounts();
   setDisplayMode('light', false);
   renderSavedAccountsList();
+  if (legacyAccountsDetected) {
+    showAuthFeedback('Encontramos uma conta antiga neste aparelho. Cadastre-se novamente para migrar ao Supabase Auth; senhas antigas não foram lidas nem enviadas.', 'warning', 'Criar conta agora', () => switchAuthTab('register'));
+  }
+  if (!isSupabaseConfigured) {
+    showAuthFeedback(getSupabaseConfigError(), 'error');
+  }
   syncBankingUI();
   updateSummaryUI();
   updatePixLimitUI();
@@ -2559,6 +3769,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   renderCategorySelector();
   renderHistory();
   setupInputEnhancements();
+  setupAccessibility();
   setupInstallPrompt();
   setupBackNavigation();
   registerServiceWorker();
@@ -2567,6 +3778,22 @@ window.addEventListener('DOMContentLoaded', async () => {
   history.replaceState({ screen: 'login' }, '', '#login');
   renderIcons();
   await updateNativeStatusBar();
+
+  onSupabaseAuthStateChange((event) => {
+    if (event === 'PASSWORD_RECOVERY') {
+      switchAuthTab('login');
+      showAuthFeedback('Defina uma nova senha segura no link do e-mail. Se o Supabase exigir confirmação, use “Esqueci minha senha” novamente.', 'warning');
+    }
+  });
+
+  try {
+    const session = await getSupabaseSession();
+    if (session?.user) {
+      await loadUserSession(await fetchRemoteAccount());
+    }
+  } catch (error) {
+    showAuthFeedback(error.message || 'Não foi possível restaurar sua sessão. Entre novamente.', 'error');
+  }
 
   if (window.Capacitor?.isNativePlatform()) {
     try {

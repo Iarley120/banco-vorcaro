@@ -42,7 +42,9 @@ test('converte valores digitados para centavos', () => {
 
 test('converte moeda estrangeira para centavos de BRL', () => {
   assert.equal(convertForeignToBrlCents(100, 545), 545);
-  assert.equal(convertForeignToBrlCents(1050, 545), 5723); // arredonda para cima em .5
+  assert.equal(convertForeignToBrlCents(1050, 545), 5723); // estimativa: arredonda em .5
+  assert.equal(convertForeignToBrlCents(1050, 545, 'buy'), 5723); // compra: ceil, como no RPC
+  assert.equal(convertForeignToBrlCents(1050, 545, 'sell'), 5722); // venda: floor, como no RPC
   assert.equal(convertForeignToBrlCents(0, 545), 0);
 });
 
